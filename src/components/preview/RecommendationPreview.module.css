@@ -1,0 +1,529 @@
+/* 승인 디자인 v31의 추천 결과 화면 값을 옮겼다. 색은 globals.css 변수와 그 혼합만 쓴다. */
+
+.title {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.05em;
+}
+
+.masthead {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.mastheadText {
+  font-size: 13px;
+  color: var(--color-ink-muted);
+}
+
+.caption {
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}
+
+.muted {
+  color: var(--color-ink-muted);
+}
+
+.sectionTitle {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.035em;
+}
+
+/* 한 줄 요약 */
+.insight {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 15px;
+  border-radius: 13px;
+  background: var(--color-surface-warm);
+}
+
+.insightLead {
+  font-size: 20px;
+  letter-spacing: -0.045em;
+}
+
+.insightEmphasis {
+  color: var(--color-accent);
+}
+
+.insightNote {
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}
+
+/* 후보 줄 */
+.candidates {
+  display: flex;
+  flex-direction: column;
+}
+
+.candidate {
+  display: block;
+  padding: 9px 0 12px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.candidateLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.candidateName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.candidateName strong {
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.candidateName small {
+  font-size: 11px;
+  color: var(--color-ink-muted);
+}
+
+.candidate[aria-current="page"] .candidateName strong {
+  color: var(--color-accent);
+}
+
+.candidateNumber {
+  font-size: 20px;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.candidateTotal {
+  margin-top: 4px;
+  font-size: 11px;
+  text-align: right;
+  color: var(--color-ink-muted);
+}
+
+/* 참여자별 두 점 비교 */
+.dumbbell {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.dumbbellTitle {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--color-ink-muted);
+}
+
+.pin {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-ink) 80%, var(--color-accent));
+}
+
+.pinHollow {
+  background: var(--color-bg);
+  border: 1.5px solid color-mix(in srgb, var(--color-ink-muted) 80%, var(--color-accent));
+}
+
+.rangeRow {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 105px;
+  align-items: center;
+  gap: 7px;
+  min-height: 27px;
+}
+
+.rangeRow strong {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rangeTrack {
+  position: relative;
+  height: 2px;
+  background: var(--color-line);
+}
+
+.rangeBetween {
+  position: absolute;
+  top: 0;
+  height: 2px;
+  background: color-mix(in srgb, var(--color-ink-muted) 75%, var(--color-bg));
+}
+
+.marker {
+  position: absolute;
+  top: -2.5px;
+  margin: 0;
+  transform: translateX(-50%);
+}
+
+.textPair {
+  font-size: 11px;
+  text-align: right;
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 작은 배려 */
+.careSwitch {
+  min-height: var(--tap-min);
+  border-top: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.plainDetails {
+  min-height: var(--tap-min);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.summary {
+  min-height: var(--tap-min);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary::after {
+  content: "+";
+  font-size: 17px;
+  color: var(--color-accent);
+}
+
+details[open] > .summary::after {
+  content: "−";
+}
+
+.careFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field select {
+  width: 100%;
+  min-height: 47px;
+  padding: 7px 0;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-line) 70%, var(--color-ink-muted));
+  border-radius: 0;
+  background: var(--color-bg);
+  font-size: 15px;
+}
+
+.field select:focus {
+  border-bottom-color: var(--color-accent);
+}
+
+/* 버튼 */
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-line) 80%, var(--color-ink-muted));
+  border-radius: 11px;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-weight: 600;
+  text-align: center;
+}
+
+.primaryButton {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-bg);
+}
+
+.textButton {
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-accent);
+}
+
+.disabledButton {
+  border-color: var(--color-line);
+  background: var(--color-surface-rose);
+  color: var(--color-ink-muted);
+  cursor: not-allowed;
+}
+
+/* 선택한 후보의 경로 */
+.journey {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 13px;
+  border-top: 1px solid var(--color-line);
+}
+
+.station {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.035em;
+}
+
+.variant {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.variant a {
+  min-height: var(--tap-min);
+  padding: 9px 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.variant a[aria-current="page"] {
+  border-bottom: 2px solid var(--color-accent);
+  color: var(--color-accent);
+}
+
+.deltas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--color-surface-rose);
+}
+
+.deltas span {
+  font-size: 11px;
+  color: var(--color-ink-muted);
+}
+
+.deltas strong {
+  display: block;
+  font-size: 14px;
+  color: var(--color-ink);
+}
+
+.reason {
+  padding: 2px 0 4px;
+  font-size: 13px;
+  color: var(--color-ink);
+}
+
+.reason strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.routeTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.routeTable th,
+.routeTable td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-line);
+  font-size: 12px;
+  text-align: right;
+}
+
+.routeTable th:first-child {
+  text-align: left;
+}
+
+.routeTable thead th {
+  font-size: 11px;
+  color: var(--color-ink-muted);
+}
+
+.routeTable tbody th {
+  font-weight: 600;
+}
+
+.routeTable tbody th i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 9px 1px 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-accent) 30%, var(--color-bg));
+}
+
+/* 후보 상세 */
+.detailHeading {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.detailTitle {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.05em;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 15px 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.panelTight {
+  gap: 5px;
+}
+
+.panelTitle {
+  font-size: 13px;
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.legendGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.metric {
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}
+
+.metric strong {
+  display: block;
+  font-size: 15px;
+  color: var(--color-ink);
+}
+
+.mapPreview {
+  position: relative;
+  height: 110px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  background: var(--color-surface-warm);
+}
+
+.mapPreview::before,
+.mapPreview::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--color-surface-warm) 88%, var(--color-ink));
+}
+
+.mapPreview::before {
+  top: -8px;
+  left: 29%;
+  width: 17px;
+  height: 145%;
+  transform: rotate(25deg);
+}
+
+.mapPreview::after {
+  top: 51%;
+  left: -5%;
+  width: 112%;
+  height: 10px;
+  transform: rotate(-11deg);
+}
+
+.mapPreview b {
+  position: relative;
+  z-index: 1;
+  padding: 4px 7px;
+  background: var(--color-bg);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.notice {
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--color-surface-warm);
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 9px;
+  border-top: 1px solid var(--color-line);
+}
+
+@media (max-width: 359px) {
+  .title,
+  .detailTitle {
+    font-size: 28px;
+  }
+
+  .candidateNumber {
+    font-size: 18px;
+  }
+}

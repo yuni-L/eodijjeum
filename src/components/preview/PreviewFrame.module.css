@@ -1,0 +1,71 @@
+.screen {
+  width: 100%;
+  max-width: min(390px, var(--app-max-width));
+  min-height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.top {
+  flex: none;
+  height: 60px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 23px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-ink-muted);
+  font-size: 12px;
+}
+
+.brand,
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap-min);
+  color: var(--color-ink);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.brand {
+  font-size: 17px;
+  letter-spacing: -0.055em;
+}
+
+.back span {
+  font-size: 22px;
+}
+
+.main,
+.compact {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 23px;
+  padding: 25px 23px 23px;
+}
+
+.main {
+  flex: 1;
+}
+
+.compact {
+  padding-bottom: 17px;
+}
+
+.footer {
+  padding: 0 23px 24px;
+}
+
+@media (max-width: 359px) {
+  .top,
+  .main,
+  .compact,
+  .footer {
+    padding-inline: 17px;
+  }
+}
