@@ -7,6 +7,10 @@
   --color-surface-warm: #f7f1e8;
   --color-surface-rose: #fbf0f2;
   --color-line: #eae1e4;
+  --color-input-line: #d7ccd1;
+  --color-ticket-line: #ded2c7;
+  --color-progress-track: #eee3e7;
+  --color-disabled: #f5edef;
 
   --font-sans: var(--font-plex-sans-kr), "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 
