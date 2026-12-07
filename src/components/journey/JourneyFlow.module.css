@@ -67,8 +67,7 @@
   cursor: default;
 }
 
-.check,
-.link {
+.check {
   display: flex;
   align-items: center;
   min-height: var(--tap-min);
@@ -91,8 +90,7 @@
   margin-top: 5px;
 }
 
-.places,
-.routes {
+.places {
   padding: 0;
   margin: 6px 0 0;
   list-style: none;
@@ -141,32 +139,4 @@
 .summary dd {
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.leg {
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
-  padding: 11px 13px;
-}
-
-.leg h3 {
-  font-size: 15px;
-}
-
-.routes li {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: baseline;
-  gap: 5px;
-  border-bottom: 1px solid var(--color-line);
-  padding: 7px 0;
-  font-size: 13px;
-}
-
-.link {
-  color: var(--color-accent);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }

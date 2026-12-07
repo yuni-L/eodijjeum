@@ -5,9 +5,10 @@ import type {
   ApiErrorCode,
   ApiErrorResponse,
   Coordinates,
-  JourneyAlternative,
   JourneyData,
   JourneyLeg,
+  JourneyRoute,
+  JourneyStep,
   KakaoPlace,
   PlaceSearchData,
   WalkingDistance,
@@ -144,20 +145,37 @@ function toWalking(walking: WalkingDistance): WalkingDistance {
   return walking.kind === "known" ? { kind: "known", meters: walking.meters } : { kind: walking.kind };
 }
 
-function toAlternative(route: JourneyAlternative): JourneyAlternative {
+function toStep(step: JourneyStep): JourneyStep {
+  if (step.mode === "WALKING") {
+    return { mode: "WALKING", durationSeconds: step.durationSeconds, distanceMeters: step.distanceMeters };
+  }
+  return {
+    mode: step.mode,
+    durationSeconds: step.durationSeconds,
+    vehicleNames: [...step.vehicleNames],
+    boardAt: step.boardAt,
+    alightAt: step.alightAt,
+    guidance: step.guidance,
+  };
+}
+
+function toRoute(route: JourneyRoute): JourneyRoute {
   return {
     durationSeconds: route.durationSeconds,
     transfers: route.transfers,
     walking: toWalking(route.walking),
+    steps: route.steps.map(toStep),
+    stepsComplete: route.stepsComplete,
   };
 }
 
-// 경로 결과에서 화면에 보낼 필드만 골라 새 객체를 만든다. 지도 좌표(segments)는 내보내지 않는다.
+// 본인 조회 응답. 시간·환승·도보와 구간(이동 수단, 노선, 탄 곳·내린 곳, 안내)을 허용 필드만 골라 새 객체로 만든다.
+// 지도 좌표(segments)는 내보내지 않는다. 정류장 이름과 안내는 위치를 드러내므로 주최자용 응답에는 이 함수를 쓰지 않는다.
 export function toJourneyLeg(result: TransitResult): JourneyLeg {
   if (result.kind === "ok") {
     return {
       kind: "ok",
-      alternatives: result.routes.map(toAlternative),
+      alternatives: result.routes.map(toRoute),
       directionsUrl: result.directionsUrl,
     };
   }

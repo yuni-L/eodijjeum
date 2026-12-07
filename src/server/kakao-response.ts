@@ -1,12 +1,12 @@
-import type { Coordinates, JourneyAlternative, KakaoPlace, WalkingDistance } from "@/shared/journey";
+import type { Coordinates, JourneyRoute, JourneyStep, KakaoPlace, WalkingDistance } from "@/shared/journey";
 
-// 좌표·장소·도보 타입은 shared/journey.ts가 유일한 원본이다. 기존 import 경로를 위해 다시 내보낸다.
-export type { Coordinates, KakaoPlace, WalkingDistance };
+// 좌표·장소·도보·구간 타입은 shared/journey.ts가 유일한 원본이다. 기존 import 경로를 위해 다시 내보낸다.
+export type { Coordinates, JourneyStep, KakaoPlace, WalkingDistance };
 
 type TransitMode = "BUS" | "SUBWAY" | "WALKING";
 
-// 화면에 보내는 지표(JourneyAlternative)에 서버 안에서만 쓰는 지도 좌표를 더한 모양.
-export type TransitRoute = JourneyAlternative & {
+// 화면에 보내는 경로(JourneyRoute)에 서버 안에서만 쓰는 지도 좌표를 더한 모양.
+export type TransitRoute = JourneyRoute & {
   segments: { mode: TransitMode; points: Coordinates[] }[];
 };
 
@@ -86,6 +86,39 @@ function segmentPoints(path: unknown): Coordinates[] {
   return parsed;
 }
 
+function nonEmptyText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  return text ? text : null;
+}
+
+function stopName(value: unknown): string | null {
+  return nonEmptyText(record(value)?.name);
+}
+
+function parseStep(mode: TransitMode, properties: Record<string, unknown> | undefined): JourneyStep {
+  const time = properties?.time;
+  const durationSeconds = nonnegativeNumber(time) ? time : null;
+
+  if (mode === "WALKING") {
+    const distance = properties?.distance;
+    return { mode, durationSeconds, distanceMeters: nonnegativeNumber(distance) ? distance : null };
+  }
+
+  const vehicles = Array.isArray(properties?.vehicles) ? properties.vehicles : [];
+  const vehicleNames = vehicles
+    .map((vehicle) => nonEmptyText(record(vehicle)?.name))
+    .filter((name) => name !== null);
+
+  // 탄 곳과 내린 곳은 정류장 목록의 실제 첫 항목과 끝 항목에서만 읽는다.
+  // 그 항목의 이름이 비어 있으면 중간 정류장으로 대신하지 않고 null로 둔다.
+  const stops = Array.isArray(properties?.stops) ? properties.stops : [];
+  const boardAt = stops.length > 0 ? stopName(stops[0]) : null;
+  const alightAt = stops.length > 1 ? stopName(stops[stops.length - 1]) : null;
+
+  return { mode, durationSeconds, vehicleNames, boardAt, alightAt, guidance: nonEmptyText(properties?.guidance) };
+}
+
 function parseRoute(value: unknown): TransitRoute | undefined {
   const route = record(value);
   const properties = record(route?.properties);
@@ -95,21 +128,25 @@ function parseRoute(value: unknown): TransitRoute | undefined {
     return undefined;
   }
 
-  const steps = Array.isArray(route?.steps) ? route.steps : [];
+  const rawSteps = Array.isArray(route?.steps) ? route.steps : [];
+  const steps: JourneyStep[] = [];
   const segments: TransitRoute["segments"] = [];
-  let missing = steps.length === 0;
+  let missing = rawSteps.length === 0;
+  let unknownStep = false;
   let sawWalking = false;
   let walkMeters = 0;
 
-  for (const value of steps) {
+  for (const value of rawSteps) {
     const step = record(value);
     const stepProperties = record(step?.properties);
     const mode = transitMode(stepProperties?.type);
     if (!mode) {
       missing = true;
+      unknownStep = true;
       continue;
     }
 
+    steps.push(parseStep(mode, stepProperties));
     segments.push({ mode, points: segmentPoints(step?.path) });
     if (mode !== "WALKING") continue;
 
@@ -126,7 +163,8 @@ function parseRoute(value: unknown): TransitRoute | undefined {
   if (missing) walking = { kind: "missing" };
   else if (sawWalking) walking = { kind: "known", meters: walkMeters };
 
-  return { durationSeconds, transfers, walking, segments };
+  const stepsComplete = rawSteps.length > 0 && !unknownStep;
+  return { durationSeconds, transfers, walking, steps, stepsComplete, segments };
 }
 
 function kakaoMapUrl(value: unknown): string | null {

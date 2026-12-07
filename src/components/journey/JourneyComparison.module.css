@@ -1,0 +1,226 @@
+.comparison {
+  display: grid;
+  gap: 26px;
+  min-width: 0;
+}
+
+.direction {
+  min-width: 0;
+}
+
+.direction + .direction {
+  border-top: 1px solid var(--color-line);
+  padding-top: 19px;
+}
+
+.heading {
+  margin-bottom: 10px;
+}
+
+.heading h3 {
+  font-size: 17px;
+  letter-spacing: -0.04em;
+}
+
+.heading p,
+.message {
+  color: var(--color-ink-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.heading p {
+  margin-top: 3px;
+}
+
+.message {
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  padding: 12px;
+}
+
+.featured,
+.steps {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.featured {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.routeButton {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: var(--tap-min);
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  padding: 10px 11px;
+  background: var(--color-surface-warm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.featured li + li .routeButton {
+  background: var(--color-surface-rose);
+}
+
+.routeButton:hover,
+.routeButton[aria-expanded="true"] {
+  border-color: var(--color-accent);
+}
+
+.routeButton::after {
+  position: absolute;
+  top: 15px;
+  right: 12px;
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid var(--color-accent);
+  border-bottom: 1px solid var(--color-accent);
+  content: "";
+  transform: rotate(45deg);
+}
+
+.routeButton[aria-expanded="true"]::after {
+  transform: translateY(3px) rotate(225deg);
+}
+
+.featured li:only-child {
+  grid-column: 1 / -1;
+}
+
+.routeLabel {
+  margin-bottom: 3px;
+  padding-right: 12px;
+  color: var(--color-accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.duration {
+  font-size: clamp(19px, 6vw, 23px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.32;
+  letter-spacing: -0.06em;
+}
+
+.transfers,
+.walking {
+  font-size: 13px;
+}
+
+.walking {
+  color: var(--color-ink-muted);
+}
+
+.difference {
+  margin-top: 8px;
+  color: var(--color-ink-muted);
+  font-size: 13px;
+}
+
+.pickHint,
+.guidance,
+.detailNote {
+  color: var(--color-ink-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.pickHint,
+.detailNote {
+  margin-top: 10px;
+}
+
+.detail {
+  margin-top: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.detail h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.steps > li {
+  position: relative;
+  margin-left: 4px;
+  border-left: 1px solid var(--color-line);
+  padding: 0 0 13px 12px;
+}
+
+.steps > li::before {
+  position: absolute;
+  top: 8px;
+  left: -4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  content: "";
+}
+
+.steps > li:last-child {
+  border-color: transparent;
+  padding-bottom: 0;
+}
+
+.stepTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1px 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.stepTitle span,
+.stops dt {
+  color: var(--color-ink-muted);
+}
+
+.stops {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.stops div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 7px;
+}
+
+.stops dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.steps .guidance {
+  margin-top: 3px;
+  color: var(--color-ink-muted);
+}
+
+.mapLink {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  min-height: var(--tap-min);
+  color: var(--color-accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

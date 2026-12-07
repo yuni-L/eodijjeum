@@ -24,6 +24,31 @@ export type JourneyAlternative = {
   walking: WalkingDistance;
 };
 
+// 경로의 구간. 응답에 없는 값은 null로 두고 0이나 빈 문자열로 채우지 않는다.
+// boardAt·alightAt은 정류장 이름이다. 정류장이 하나만 오면 내린 곳을 추정하지 않고 alightAt을 null로 둔다.
+// 정류장 이름과 guidance는 위치를 드러낼 수 있어, 본인 조회 응답에만 담는다.
+export type JourneyStep =
+  | {
+      mode: "WALKING";
+      durationSeconds: number | null;
+      distanceMeters: number | null;
+    }
+  | {
+      mode: "BUS" | "SUBWAY";
+      durationSeconds: number | null;
+      vehicleNames: string[];
+      boardAt: string | null;
+      alightAt: string | null;
+      guidance: string | null;
+    };
+
+// stepsComplete: 응답의 구간이 하나 이상이고 모든 구간의 타입을 해석했을 때만 true다.
+// 모르는 타입이 섞여 빠졌거나 구간 배열이 비었으면 false다. 개별 필드(시간·정류장 등)가 비어 있는 것과는 별개다.
+export type JourneyRoute = JourneyAlternative & {
+  steps: JourneyStep[];
+  stepsComplete: boolean;
+};
+
 export type JourneyLegFailureKind =
   | "same-point"
   | "no-route"
@@ -33,7 +58,7 @@ export type JourneyLegFailureKind =
   | "upstream-error";
 
 export type JourneyLeg =
-  | { kind: "ok"; alternatives: JourneyAlternative[]; directionsUrl: string | null }
+  | { kind: "ok"; alternatives: JourneyRoute[]; directionsUrl: string | null }
   | { kind: JourneyLegFailureKind };
 
 export type PlaceSearchRequest = {

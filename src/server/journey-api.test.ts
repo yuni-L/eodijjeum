@@ -31,12 +31,28 @@ const okTransit: TransitResult = {
       durationSeconds: 1574,
       transfers: 1,
       walking: { kind: "known", meters: 350 },
+      steps: [
+        { mode: "WALKING", durationSeconds: 240, distanceMeters: 350 },
+        {
+          mode: "SUBWAY",
+          durationSeconds: 1200,
+          vehicleNames: ["합성선"],
+          boardAt: "합성 출발역",
+          alightAt: "합성 도착역",
+          guidance: "합성선 탑승",
+        },
+      ],
+      stepsComplete: true,
       segments: [{ mode: "WALKING", points: [{ lat: 37.391234, lng: 127.111234 }] }],
     },
     {
       durationSeconds: 1500,
       transfers: 0,
       walking: { kind: "missing" },
+      steps: [
+        { mode: "BUS", durationSeconds: null, vehicleNames: [], boardAt: "합성 정류장", alightAt: null, guidance: null },
+      ],
+      stepsComplete: false,
       segments: [{ mode: "SUBWAY", points: [{ lat: 37.401234, lng: 127.121234 }] }],
     },
   ],
@@ -182,7 +198,7 @@ describe("POST /api/journeys", () => {
     expect(getRoutes).toHaveBeenNthCalledWith(2, meeting, origin);
   });
 
-  it("대안의 시간·환승·도보와 길찾기 URL만 내보내고 지도 좌표는 내보내지 않는다", async () => {
+  it("대안의 시간·환승·도보·구간과 길찾기 URL만 내보내고 지도 좌표는 내보내지 않는다", async () => {
     const getRoutes = vi.fn<GetTransitRoutes>().mockResolvedValue(okTransit);
     const response = await createJourneysHandler(getRoutes)(post({ origin, meeting, returnTo }));
     const text = await response.text();
@@ -190,14 +206,88 @@ describe("POST /api/journeys", () => {
       kind: "ok",
       directionsUrl: "https://map.kakao.com/example",
       alternatives: [
-        { durationSeconds: 1574, transfers: 1, walking: { kind: "known", meters: 350 } },
-        { durationSeconds: 1500, transfers: 0, walking: { kind: "missing" } },
+        {
+          durationSeconds: 1574,
+          transfers: 1,
+          walking: { kind: "known", meters: 350 },
+          steps: [
+            { mode: "WALKING", durationSeconds: 240, distanceMeters: 350 },
+            {
+              mode: "SUBWAY",
+              durationSeconds: 1200,
+              vehicleNames: ["합성선"],
+              boardAt: "합성 출발역",
+              alightAt: "합성 도착역",
+              guidance: "합성선 탑승",
+            },
+          ],
+          stepsComplete: true,
+        },
+        {
+          durationSeconds: 1500,
+          transfers: 0,
+          walking: { kind: "missing" },
+          steps: [
+            { mode: "BUS", durationSeconds: null, vehicleNames: [], boardAt: "합성 정류장", alightAt: null, guidance: null },
+          ],
+          stepsComplete: false,
+        },
       ],
     };
     expect(JSON.parse(text)).toEqual({ outbound: leg, returning: leg });
     for (const forbidden of ["segments", "points", "127.111234", "37.401234"]) {
       expect(text).not.toContain(forbidden);
     }
+  });
+
+  it("구간 완전성 표시는 경로마다 그대로 전달한다", async () => {
+    const getRoutes = vi.fn<GetTransitRoutes>().mockResolvedValue(okTransit);
+    const response = await createJourneysHandler(getRoutes)(post({ origin, meeting, returnTo }));
+    const body = await response.json();
+    expect(body.outbound.alternatives.map((route: { stepsComplete: boolean }) => route.stepsComplete)).toEqual([true, false]);
+  });
+
+  it("구간에 계약 밖 필드가 붙어 있어도 내보내지 않는다", async () => {
+    const leaky = {
+      kind: "ok",
+      directionsUrl: null,
+      routes: [
+        {
+          durationSeconds: 900,
+          transfers: 0,
+          walking: { kind: "no-walking-steps" },
+          segments: [],
+          steps: [
+            {
+              mode: "BUS",
+              durationSeconds: 900,
+              vehicleNames: ["합성 버스"],
+              boardAt: "합성 정류장",
+              alightAt: "합성 종점",
+              guidance: null,
+              stops: [{ name: "중간 정류장", x: 127.5, y: 37.5 }],
+              vehicleTypes: ["간선"],
+              path: { points: [[127.5, 37.5]] },
+            },
+            { mode: "WALKING", durationSeconds: 60, distanceMeters: 80, guidance: "합성 도보 안내" },
+          ],
+          stepsComplete: true,
+        },
+      ],
+    } as unknown as TransitResult;
+    const response = await createJourneysHandler(vi.fn<GetTransitRoutes>().mockResolvedValue(leaky))(
+      post({ origin, meeting, returnTo }),
+    );
+    const text = await response.text();
+    for (const forbidden of ["중간 정류장", "vehicleTypes", "간선", "stops", "path", "127.5", "합성 도보 안내"]) {
+      expect(text).not.toContain(forbidden);
+    }
+    const body = JSON.parse(text);
+    expect(body.outbound.alternatives[0].stepsComplete).toBe(true);
+    expect(body.outbound.alternatives[0].steps).toEqual([
+      { mode: "BUS", durationSeconds: 900, vehicleNames: ["합성 버스"], boardAt: "합성 정류장", alightAt: "합성 종점", guidance: null },
+      { mode: "WALKING", durationSeconds: 60, distanceMeters: 80 },
+    ]);
   });
 
   it("응답에 요청 좌표를 되돌려 넣지 않는다", async () => {

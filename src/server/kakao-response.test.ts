@@ -344,3 +344,149 @@ describe("normalizeKakaoHttpError", () => {
     expect(normalizeKakaoHttpError(status, body)).toEqual({ kind: "upstream-error" });
   });
 });
+
+describe("normalizeTransitResponse: 구간", () => {
+  // 공식 문서의 steps[].properties 모양(type, guidance, distance, time, stops[].name, vehicles[].name/type)을 본뜬다.
+  function transitStep(properties: Record<string, unknown>) {
+    return { properties, path: { points: [[127.0, 37.5]] } };
+  }
+
+  function stepsOf(steps: unknown[]) {
+    return okRoutes(transitBody([route(1800, 1, steps)])).routes[0].steps;
+  }
+
+  it("원래 순서대로 도보와 대중교통 구간을 옮긴다", () => {
+    const steps = stepsOf([
+      transitStep({ type: "WALKING", distance: 120, time: 90, guidance: "합성 도보" }),
+      transitStep({
+        type: "BUS",
+        distance: 5000,
+        time: 900,
+        guidance: "합성 버스 탑승",
+        stops: [{ name: "합성 출발 정류장" }, { name: "합성 중간 정류장" }, { name: "합성 도착 정류장" }],
+        vehicles: [{ name: "101", type: "간선" }, { name: "102", type: "지선" }],
+      }),
+      transitStep({
+        type: "SUBWAY",
+        distance: 8000,
+        time: 600,
+        guidance: "합성선 탑승",
+        stops: [{ name: "합성 출발역" }, { name: "합성 도착역" }],
+        vehicles: [{ name: "합성선" }],
+      }),
+    ]);
+    expect(steps).toEqual([
+      { mode: "WALKING", durationSeconds: 90, distanceMeters: 120 },
+      {
+        mode: "BUS",
+        durationSeconds: 900,
+        vehicleNames: ["101", "102"],
+        boardAt: "합성 출발 정류장",
+        alightAt: "합성 도착 정류장",
+        guidance: "합성 버스 탑승",
+      },
+      {
+        mode: "SUBWAY",
+        durationSeconds: 600,
+        vehicleNames: ["합성선"],
+        boardAt: "합성 출발역",
+        alightAt: "합성 도착역",
+        guidance: "합성선 탑승",
+      },
+    ]);
+  });
+
+  it("정류장이 하나면 탄 곳만 두고 내린 곳은 추정하지 않는다", () => {
+    const [step] = stepsOf([transitStep({ type: "BUS", time: 300, stops: [{ name: "합성 정류장" }] })]);
+    expect(step).toMatchObject({ boardAt: "합성 정류장", alightAt: null });
+  });
+
+  it("첫 정류장이나 끝 정류장 이름이 비면 중간 정류장으로 대신하지 않는다", () => {
+    const [step] = stepsOf([
+      transitStep({ type: "SUBWAY", time: 300, stops: [{ name: " " }, { name: "합성 중간역" }, {}] }),
+    ]);
+    expect(step).toMatchObject({ boardAt: null, alightAt: null });
+  });
+
+  it("빠진 값은 0이나 빈 값으로 채우지 않고 null로 둔다", () => {
+    const steps = stepsOf([
+      transitStep({ type: "WALKING" }),
+      transitStep({ type: "BUS", time: -1, guidance: "  ", vehicles: [{ type: "간선" }, { name: "" }, "101"] }),
+      transitStep({ type: "SUBWAY", time: "600", stops: "합성역", vehicles: {} }),
+    ]);
+    expect(steps).toEqual([
+      { mode: "WALKING", durationSeconds: null, distanceMeters: null },
+      { mode: "BUS", durationSeconds: null, vehicleNames: [], boardAt: null, alightAt: null, guidance: null },
+      { mode: "SUBWAY", durationSeconds: null, vehicleNames: [], boardAt: null, alightAt: null, guidance: null },
+    ]);
+  });
+
+  it("명시적인 0초·0m는 알려진 값으로 유지한다", () => {
+    expect(stepsOf([transitStep({ type: "WALKING", time: 0, distance: 0 })])).toEqual([
+      { mode: "WALKING", durationSeconds: 0, distanceMeters: 0 },
+    ]);
+  });
+
+  it("정류장·노선 이름의 앞뒤 공백을 지운다", () => {
+    const [step] = stepsOf([
+      transitStep({ type: "BUS", stops: [{ name: " 합성 정류장 " }, { name: "합성 종점  " }], vehicles: [{ name: " 101 " }] }),
+    ]);
+    expect(step).toMatchObject({ vehicleNames: ["101"], boardAt: "합성 정류장", alightAt: "합성 종점" });
+  });
+
+  it("타입을 모르는 구간은 구간 목록에서 빠지고 도보는 missing이 된다", () => {
+    const result = okRoutes(
+      transitBody([
+        route(1800, 1, [transitStep({ type: "WALKING", distance: 50, time: 40 }), transitStep({ type: "TRAIN", time: 900 })]),
+      ]),
+    );
+    expect(result.routes[0].steps).toEqual([{ mode: "WALKING", durationSeconds: 40, distanceMeters: 50 }]);
+    expect(result.routes[0].walking).toEqual({ kind: "missing" });
+  });
+
+  it("구간 배열이 없으면 빈 구간 목록", () => {
+    expect(okRoutes(transitBody([route(1800, 1)])).routes[0].steps).toEqual([]);
+  });
+
+  it("구간과 지도 좌표는 같은 순서와 개수를 유지한다", () => {
+    const result = okRoutes(
+      transitBody([
+        route(1800, 1, [
+          transitStep({ type: "WALKING", distance: 50 }),
+          transitStep({ type: "BUS" }),
+          transitStep({ type: "SUBWAY" }),
+        ]),
+      ]),
+    );
+    const [item] = result.routes;
+    expect(item.steps.map((step) => step.mode)).toEqual(item.segments.map((segment) => segment.mode));
+  });
+});
+
+describe("normalizeTransitResponse: 구간 완전성(stepsComplete)", () => {
+  function completeOf(steps?: unknown) {
+    return okRoutes(transitBody([route(1800, 1, steps)])).routes[0].stepsComplete;
+  }
+
+  it("모든 구간의 타입을 해석하면 true", () => {
+    expect(completeOf([step({ type: "WALKING", distance: 50 }), step({ type: "BUS" }), step({ type: "SUBWAY" })])).toBe(true);
+  });
+
+  it("개별 필드가 비어 있어도 타입을 모두 해석했으면 true", () => {
+    expect(completeOf([step({ type: "WALKING" }), step({ type: "BUS" })])).toBe(true);
+  });
+
+  it("모르는 타입이 하나라도 있으면 false", () => {
+    expect(completeOf([step({ type: "WALKING", distance: 50 }), step({ type: "TRAIN" })])).toBe(false);
+  });
+
+  it("타입이 없는 구간이나 객체가 아닌 구간이 있으면 false", () => {
+    expect(completeOf([step({ type: "BUS" }), step({ distance: 10 })])).toBe(false);
+    expect(completeOf([step({ type: "BUS" }), "WALKING"])).toBe(false);
+  });
+
+  it("구간 배열이 비었거나 없으면 false", () => {
+    expect(completeOf([])).toBe(false);
+    expect(completeOf()).toBe(false);
+  });
+});
