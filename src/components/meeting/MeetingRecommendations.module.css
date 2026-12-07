@@ -1,0 +1,65 @@
+.candidateButton {
+  min-height: var(--tap-min);
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-bg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.candidateButton[aria-pressed="true"] strong {
+  color: var(--color-accent);
+}
+
+.candidateMetrics {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.candidateMetrics small {
+  color: var(--color-ink-muted);
+  font-size: 11px;
+}
+
+.candidateTotal {
+  display: block;
+}
+
+.metricTable {
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+
+.metricTable th,
+.metricTable td {
+  padding-inline: 3px;
+}
+
+.detailButton {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  border: 0;
+  padding: 0 3px;
+  background: var(--color-bg);
+  color: var(--color-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.participantRoute {
+  display: grid;
+  gap: 9px;
+  padding-top: 9px;
+}
+
+.participantRoute h3 {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.action {
+  cursor: pointer;
+}

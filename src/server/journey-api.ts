@@ -45,11 +45,11 @@ const errorMessage: Record<ApiErrorCode, string> = {
   CONFIGURATION: "지금은 조회할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
 };
 
-function json(data: unknown, status = 200): Response {
+export function json(data: unknown, status = 200): Response {
   return Response.json(data, { status, headers: noStore });
 }
 
-function errorResponse(code: ApiErrorCode): Response {
+export function errorResponse(code: ApiErrorCode): Response {
   const body: ApiErrorResponse = { error: { code, message: errorMessage[code] } };
   return json(body, errorStatus[code]);
 }
@@ -96,7 +96,7 @@ async function readLimitedText(request: Request): Promise<string | undefined> {
   }
 }
 
-async function readJsonBody(request: Request): Promise<Record<string, unknown> | undefined> {
+export async function readJsonBody(request: Request): Promise<Record<string, unknown> | undefined> {
   const text = await readLimitedText(request);
   if (!text) return undefined;
   try {
@@ -114,7 +114,7 @@ export function parsePlaceQuery(body: Record<string, unknown> | undefined): stri
   return trimmed;
 }
 
-function parseCoordinates(value: unknown): Coordinates | undefined {
+export function parseCoordinates(value: unknown): Coordinates | undefined {
   const item = record(value);
   const lat = item?.lat;
   const lng = item?.lng;
@@ -182,7 +182,7 @@ export function toJourneyLeg(result: TransitResult): JourneyLeg {
   return { kind: result.kind };
 }
 
-async function safeTransit(getRoutes: GetTransitRoutes, start: Coordinates, end: Coordinates): Promise<JourneyLeg> {
+export async function safeTransit(getRoutes: GetTransitRoutes, start: Coordinates, end: Coordinates): Promise<JourneyLeg> {
   try {
     return toJourneyLeg(await getRoutes(start, end));
   } catch {
