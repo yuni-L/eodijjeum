@@ -15,11 +15,13 @@ import {
   saveDirectParticipant,
 } from "@/shared/meeting";
 import type { DirectParticipant, MeetingInfo, ParticipantDraft } from "@/shared/meeting";
+import type { RecommendationParticipant, RecommendationResult } from "@/shared/recommendation";
 import base from "@/components/preview/HostPreview.module.css";
 import styles from "./MeetingFlow.module.css";
+import { MeetingRecommendations, type RecommendationState } from "./MeetingRecommendations";
 
 type Screen =
-  | { kind: "create" | "people" }
+  | { kind: "create" | "people" | "recommendation" }
   | { kind: "participant"; id: string; existing?: DirectParticipant };
 
 const emptyMeeting: MeetingInfo = { name: "", date: "", time: "" };
@@ -105,7 +107,7 @@ function MeetingDetails({ meeting, onSave, headingRef }: {
   );
 }
 
-function PeopleList({ meeting, participants, headingRef, onBack, onAdd, onEdit, onRemove }: {
+function PeopleList({ meeting, participants, headingRef, onBack, onAdd, onEdit, onRemove, onRecommend }: {
   meeting: MeetingInfo;
   participants: readonly DirectParticipant[];
   headingRef: Ref<HTMLHeadingElement>;
@@ -113,13 +115,19 @@ function PeopleList({ meeting, participants, headingRef, onBack, onAdd, onEdit, 
   onAdd: () => void;
   onEdit: (participant: DirectParticipant) => void;
   onRemove: (id: string) => void;
+  onRecommend: () => void;
 }) {
   const count = participants.length;
   const canAdd = canAddParticipant(participants);
+  const canRecommend = hasEnoughParticipants(participants);
   const metadata = meetingSummary(meeting);
 
   return (
-    <PreviewFrame title="참여자" onBack={onBack} backLabel="모임" compact>
+    <PreviewFrame title="참여자" onBack={onBack} backLabel="모임" compact footer={(
+      <button className={base.primary} type="button" disabled={!canRecommend} onClick={onRecommend}>
+        추천 보기
+      </button>
+    )}>
       <Heading headingRef={headingRef} description={metadata}>
         누가 오나요? <small className={base.count} aria-live="polite">{count}명</small>
       </Heading>
@@ -146,7 +154,7 @@ function PeopleList({ meeting, participants, headingRef, onBack, onAdd, onEdit, 
           </button>
         </div>
       </section>
-      {!hasEnoughParticipants(participants) && (
+      {!canRecommend && (
         <p className={base.caption}>장소를 추천하려면 참여자가 {minParticipants}명 이상 필요해요.</p>
       )}
       {!canAdd && (
@@ -230,6 +238,8 @@ export function MeetingFlow() {
   const [screen, setScreen] = useState<Screen>({ kind: "create" });
   const [meeting, setMeeting] = useState<MeetingInfo | null>(null);
   const [participants, setParticipants] = useState<readonly DirectParticipant[]>([]);
+  const [recommendation, setRecommendation] = useState<RecommendationState>({ kind: "idle" });
+  const recommendationRequest = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const nextParticipant = useRef(0);
 
@@ -237,8 +247,49 @@ export function MeetingFlow() {
     if (meeting) heading.current?.focus();
   }, [meeting, screen.kind]);
 
+  useEffect(() => () => recommendationRequest.current?.abort(), []);
+
   function showPeople() {
+    if (recommendationRequest.current) {
+      recommendationRequest.current.abort();
+      recommendationRequest.current = null;
+      setRecommendation({ kind: "idle" });
+    }
     setScreen({ kind: "people" });
+  }
+
+  async function showRecommendation() {
+    if (!hasEnoughParticipants(participants) || recommendationRequest.current) return;
+    setScreen({ kind: "recommendation" });
+    if (recommendation.kind === "ready" && recommendation.result.candidates.length > 0) return;
+
+    const request = new AbortController();
+    recommendationRequest.current = request;
+    setRecommendation({ kind: "loading" });
+    const input: RecommendationParticipant[] = participants.map((participant) => ({
+      id: participant.id,
+      origin: participant.origin.location,
+      returnTo: (participant.returnTo ?? participant.origin).location,
+    }));
+    try {
+      const response = await fetch("/api/recommend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ participants: input }),
+        signal: request.signal,
+      });
+      if (!response.ok) {
+        const reason = response.status === 429 ? "quota" : response.status === 504 ? "timeout" : "unavailable";
+        if (!request.signal.aborted) setRecommendation({ kind: "error", reason });
+        return;
+      }
+      const result: RecommendationResult = await response.json();
+      if (!request.signal.aborted) setRecommendation({ kind: "ready", result });
+    } catch {
+      if (!request.signal.aborted) setRecommendation({ kind: "error", reason: "unavailable" });
+    } finally {
+      if (recommendationRequest.current === request) recommendationRequest.current = null;
+    }
   }
 
   switch (screen.kind) {
@@ -254,6 +305,7 @@ export function MeetingFlow() {
             kind: screen.existing ? "edit" : "add",
             id: screen.id,
           }));
+          setRecommendation({ kind: "idle" });
           showPeople();
         }}
       />;
@@ -271,8 +323,18 @@ export function MeetingFlow() {
         onEdit={(existing) => setScreen({ kind: "participant", id: existing.id, existing })}
         onRemove={(id) => {
           setParticipants((current) => removeDirectParticipant(current, id));
+          setRecommendation({ kind: "idle" });
           heading.current?.focus();
         }}
+        onRecommend={showRecommendation}
+      />;
+    case "recommendation":
+      return <MeetingRecommendations
+        meetingName={meeting?.name ?? ""}
+        participants={participants}
+        state={recommendation}
+        onBack={showPeople}
+        onRetry={showRecommendation}
       />;
   }
 }
