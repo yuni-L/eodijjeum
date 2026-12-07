@@ -66,7 +66,7 @@ function Action({ href, children, quiet }: { href: string; children: ReactNode; 
   );
 }
 
-function CreateMeeting({ journeyHref }: { journeyHref?: string }) {
+function CreateMeeting() {
   const router = useRouter();
 
   function continueToPeople(event: FormEvent<HTMLFormElement>) {
@@ -98,7 +98,6 @@ function CreateMeeting({ journeyHref }: { journeyHref?: string }) {
         </div>
       </form>
       <p className={styles.caption}>시간을 정해두면 예상 출발 시각을 볼 수 있어요.</p>
-      {journeyHref && <Link href={journeyHref} className={styles.textAction}>오가는 길 조회</Link>}
     </PreviewFrame>
   );
 }
@@ -292,10 +291,10 @@ function Status({ screen }: { screen: StatusScreen }) {
   );
 }
 
-export function HostPreview({ screen, journeyHref }: { screen: HostScreen; journeyHref?: string }) {
+export function HostPreview({ screen }: { screen: HostScreen }) {
   switch (screen) {
     case "create":
-      return <CreateMeeting journeyHref={journeyHref} />;
+      return <CreateMeeting />;
     case "people":
       return <People />;
     case "direct":
