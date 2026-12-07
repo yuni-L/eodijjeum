@@ -1,23 +1,12 @@
-export type Coordinates = { lat: number; lng: number };
+import type { Coordinates, JourneyAlternative, KakaoPlace, WalkingDistance } from "@/shared/journey";
 
-export type KakaoPlace = {
-  id: string;
-  name: string;
-  address: string;
-  location: Coordinates;
-};
+// 좌표·장소·도보 타입은 shared/journey.ts가 유일한 원본이다. 기존 import 경로를 위해 다시 내보낸다.
+export type { Coordinates, KakaoPlace, WalkingDistance };
 
 type TransitMode = "BUS" | "SUBWAY" | "WALKING";
 
-export type WalkingDistance =
-  | { kind: "known"; meters: number }
-  | { kind: "no-walking-steps" }
-  | { kind: "missing" };
-
-export type TransitRoute = {
-  durationSeconds: number;
-  transfers: number;
-  walking: WalkingDistance;
+// 화면에 보내는 지표(JourneyAlternative)에 서버 안에서만 쓰는 지도 좌표를 더한 모양.
+export type TransitRoute = JourneyAlternative & {
   segments: { mode: TransitMode; points: Coordinates[] }[];
 };
 
