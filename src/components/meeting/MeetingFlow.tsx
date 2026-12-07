@@ -19,6 +19,7 @@ import type { RecommendationParticipant, RecommendationResult } from "@/shared/r
 import base from "@/components/preview/HostPreview.module.css";
 import styles from "./MeetingFlow.module.css";
 import { MeetingRecommendations, type RecommendationState } from "./MeetingRecommendations";
+import { withBasePath } from "@/shared/base-path";
 
 type Screen =
   | { kind: "create" | "people" | "recommendation" }
@@ -272,7 +273,7 @@ export function MeetingFlow() {
       returnTo: (participant.returnTo ?? participant.origin).location,
     }));
     try {
-      const response = await fetch("/api/recommend", {
+      const response = await fetch(withBasePath("/api/recommend"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ participants: input }),

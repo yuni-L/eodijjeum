@@ -5,6 +5,7 @@ import type { JourneyData, KakaoPlace } from "@/shared/journey";
 import { JourneyComparison } from "./JourneyComparison";
 import { PlacePicker } from "./PlacePicker";
 import styles from "./JourneyFlow.module.css";
+import { withBasePath } from "@/shared/base-path";
 
 type TravelPlaces = { origin: KakaoPlace; returnTo: KakaoPlace };
 type RouteState =
@@ -43,7 +44,7 @@ function RouteSearch({ places, meeting, onMeetingChange }: {
     pending.current = request;
     setRoute({ kind: "loading" });
     try {
-      const response = await fetch("/api/journeys", {
+      const response = await fetch(withBasePath("/api/journeys"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { PreviewFrame } from "./PreviewFrame";
 import styles from "./HostPreview.module.css";
+import { withBasePath } from "@/shared/base-path";
 
 export const hostScreens = [
   "create", "people", "direct", "share", "loading", "join-empty", "join",
@@ -107,7 +108,7 @@ function ShareStrip({ copied }: { copied?: boolean }) {
   const [copyFailed, setCopyFailed] = useState(false);
 
   async function copyLink() {
-    const url = new URL("/preview/join-empty", window.location.origin);
+    const url = new URL(withBasePath("/preview/join-empty"), window.location.origin);
     try {
       await navigator.clipboard.writeText(url.href);
       if (!copied) router.push("/preview/share");

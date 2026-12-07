@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import type { KakaoPlace, PlaceSearchData } from "@/shared/journey";
 import { placeQueryMaxLength, placeQueryMinLength } from "@/shared/journey";
 import styles from "./JourneyFlow.module.css";
+import { withBasePath } from "@/shared/base-path";
 
 type SearchState =
   | { kind: "idle" | "loading" }
@@ -78,7 +79,7 @@ export function PlacePicker({ label, floating, place, onChange }: Props) {
     if (place) onChange(null);
     setSearch({ kind: "loading" });
     try {
-      const response = await fetch("/api/places", {
+      const response = await fetch(withBasePath("/api/places"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: keyword }),
