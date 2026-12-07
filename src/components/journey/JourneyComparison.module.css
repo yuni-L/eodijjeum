@@ -95,7 +95,8 @@
   transform: translateY(3px) rotate(225deg);
 }
 
-.featured li:only-child {
+.featured li:only-child,
+.featured li:nth-child(3) {
   grid-column: 1 / -1;
 }
 
@@ -223,4 +224,24 @@
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.inlineMap {
+  margin-top: 10px;
+}
+
+.mapAction {
+  min-height: var(--tap-min);
+  border: 0;
+  padding: 0;
+  color: var(--color-accent);
+  background: var(--color-bg);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mapCanvas {
+  width: 100%;
+  height: 230px;
+  background: var(--color-surface-warm);
 }

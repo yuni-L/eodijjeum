@@ -2,40 +2,44 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, MouseEvent, ReactNode, Ref } from "react";
-import { PlacePicker } from "@/components/journey/PlacePicker";
 import { PreviewFrame } from "@/components/preview/PreviewFrame";
 import {
   canAddParticipant,
-  canSaveParticipant,
   hasEnoughParticipants,
   maxParticipants,
+  meetingSummary,
   minParticipants,
-  participantToDraft,
   removeDirectParticipant,
   saveDirectParticipant,
 } from "@/shared/meeting";
-import type { DirectParticipant, MeetingInfo, ParticipantDraft } from "@/shared/meeting";
+import type { DirectParticipant, MeetingInfo } from "@/shared/meeting";
 import type { RecommendationParticipant, RecommendationResult } from "@/shared/recommendation";
+import type { SharedParticipant, SharedRoster } from "@/shared/share";
+import { travelModeLabel } from "@/shared/journey";
 import base from "@/components/preview/HostPreview.module.css";
 import styles from "./MeetingFlow.module.css";
 import { MeetingRecommendations, type RecommendationState } from "./MeetingRecommendations";
+import { ParticipantEditor } from "./ParticipantEditor";
 import { withBasePath } from "@/shared/base-path";
+import { requestShare, ShareRequestError } from "./share-client";
 
 type Screen =
   | { kind: "create" | "people" | "recommendation" }
   | { kind: "participant"; id: string; existing?: DirectParticipant };
 
 const emptyMeeting: MeetingInfo = { name: "", date: "", time: "" };
+const hostStorageKey = "eodijjeum-host";
+type SharedSession = { hostToken: string; inviteToken: string; roster: SharedRoster };
 
-function meetingSummary({ name, date, time }: MeetingInfo) {
-  const [, month, day] = date.split("-");
-  const [hour, minutes] = time.split(":");
-  const hours = Number(hour);
-  const schedule = [
-    date && `${Number(month)}월 ${Number(day)}일`,
-    time && `${hours < 12 ? "오전" : "오후"} ${hours % 12 || 12}:${minutes}`,
-  ].filter(Boolean).join(" ");
-  return [name, schedule].filter(Boolean).join(" · ");
+function rememberHost(value?: Pick<SharedSession, "hostToken" | "inviteToken">) {
+  try {
+    if (value) sessionStorage.setItem(hostStorageKey, JSON.stringify({
+      hostToken: value.hostToken, inviteToken: value.inviteToken,
+    }));
+    else sessionStorage.removeItem(hostStorageKey);
+  } catch {
+    // 브라우저에서 탭 저장소를 차단해도 열린 화면에서 계속 작업할 수 있다.
+  }
 }
 
 function Heading({ children, description, headingRef, large }: {
@@ -52,10 +56,12 @@ function Heading({ children, description, headingRef, large }: {
   );
 }
 
-function MeetingDetails({ meeting, onSave, headingRef }: {
+function MeetingDetails({ meeting, onSave, headingRef, busy, error }: {
   meeting: MeetingInfo | null;
   onSave: (meeting: MeetingInfo) => void;
   headingRef: Ref<HTMLHeadingElement>;
+  busy: boolean;
+  error: string;
 }) {
   const fields = meeting ?? emptyMeeting;
 
@@ -79,8 +85,8 @@ function MeetingDetails({ meeting, onSave, headingRef }: {
   }
 
   return (
-    <PreviewFrame title={meeting ? "모임" : "새 모임"} compact footer={(
-      <button className={base.primary} form="meeting-details" type="submit">
+    <PreviewFrame title={meeting ? "모임" : undefined} compact footer={(
+      <button className={base.primary} form="meeting-details" type="submit" disabled={busy}>
         {meeting ? "모임 정보 저장" : "모임 만들기"}
       </button>
     )}>
@@ -104,19 +110,26 @@ function MeetingDetails({ meeting, onSave, headingRef }: {
         </div>
       </form>
       <p className={base.caption}>시간을 정해두면 예상 출발 시각을 볼 수 있어요.</p>
+      {error && <p role="alert">{error}</p>}
     </PreviewFrame>
   );
 }
 
-function PeopleList({ meeting, participants, headingRef, onBack, onAdd, onEdit, onRemove, onRecommend }: {
+function PeopleList({ meeting, participants, session, busy, notice, error, headingRef, onBack, onAdd, onEdit, onRemove, onRecommend, onShare, onRefresh }: {
   meeting: MeetingInfo;
-  participants: readonly DirectParticipant[];
+  participants: readonly SharedParticipant[];
+  session: SharedSession | null;
+  busy: boolean;
+  notice: string;
+  error: string;
   headingRef: Ref<HTMLHeadingElement>;
   onBack: () => void;
   onAdd: () => void;
   onEdit: (participant: DirectParticipant) => void;
   onRemove: (id: string) => void;
   onRecommend: () => void;
+  onShare: () => void;
+  onRefresh: () => void;
 }) {
   const count = participants.length;
   const canAdd = canAddParticipant(participants);
@@ -125,7 +138,7 @@ function PeopleList({ meeting, participants, headingRef, onBack, onAdd, onEdit, 
 
   return (
     <PreviewFrame title="참여자" onBack={onBack} backLabel="모임" compact footer={(
-      <button className={base.primary} type="button" disabled={!canRecommend} onClick={onRecommend}>
+      <button className={base.primary} type="button" disabled={!canRecommend || busy} onClick={onRecommend}>
         추천 보기
       </button>
     )}>
@@ -139,22 +152,42 @@ function PeopleList({ meeting, participants, headingRef, onBack, onAdd, onEdit, 
               <li key={participant.id}>
                 <div className={base.person}>
                   <strong>{participant.name}</strong>
-                  <span>{participant.origin.name} · {participant.returnTo
+                  <span>{travelModeLabel(participant.travelMode)}</span>
+                  {participant.kind === "link" ? <span>링크 제출 완료 · 위치 비공개</span> : (
+                    <span>{participant.origin.name} · {participant.returnTo
                     ? `귀가 ${participant.returnTo.name}`
                     : "같은 곳으로 귀가"}</span>
+                  )}
                 </div>
-                <button type="button" onClick={() => onEdit(participant)} aria-label={`${participant.name} 수정`}>수정</button>
-                <button type="button" onClick={() => onRemove(participant.id)} aria-label={`${participant.name} 삭제`}>삭제</button>
+                {participant.kind === "direct" && <button type="button" disabled={busy} onClick={() => onEdit(participant)} aria-label={`${participant.name} 수정`}>수정</button>}
+                <button type="button" disabled={busy} onClick={() => onRemove(participant.id)} aria-label={`${participant.name} 삭제`}>삭제</button>
               </li>
             ))}
           </ul>
         )}
         <div className={base.peopleActions}>
-          <button className={styles.add} type="button" disabled={!canAdd} onClick={onAdd}>
+          <button className={styles.add} type="button" disabled={!canAdd || busy} onClick={onAdd}>
             <span aria-hidden="true">＋</span> 직접 추가
           </button>
+          {session && <button className={styles.add} type="button" disabled={busy} onClick={onRefresh}>제출 현황 새로고침</button>}
         </div>
       </section>
+      <section className={base.shareStrip} aria-label="참여 링크">
+        <div className={base.stack}>
+          <h2>각자 입력할 링크</h2>
+          <p className={base.caption}>정확한 위치는 제출자만 확인할 수 있어요.</p>
+        </div>
+        <button className={base.outline} type="button" disabled={busy} onClick={onShare}>
+          {session ? "링크 복사" : "참여 링크 만들기"}
+        </button>
+        {session && (
+          <a className={base.textAction} href={withBasePath(`/join/${session.inviteToken}`)} target="_blank" rel="noreferrer">
+            참여 링크 열기
+          </a>
+        )}
+        {notice && <p role="status" className={base.caption}>{notice}</p>}
+      </section>
+      {error && <p role="alert">{error}</p>}
       {!canRecommend && (
         <p className={base.caption}>장소를 추천하려면 참여자가 {minParticipants}명 이상 필요해요.</p>
       )}
@@ -165,90 +198,87 @@ function PeopleList({ meeting, participants, headingRef, onBack, onAdd, onEdit, 
   );
 }
 
-function ParticipantEditor({ existing, headingRef, onBack, onSave }: {
-  existing?: DirectParticipant;
-  headingRef: Ref<HTMLHeadingElement>;
-  onBack: () => void;
-  onSave: (draft: ParticipantDraft) => void;
-}) {
-  const [draft, setDraft] = useState<ParticipantDraft>(() => existing
-    ? participantToDraft(existing)
-    : { name: "", origin: null, returnTo: null, sameReturn: true });
-  const ready = canSaveParticipant(draft);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (ready) onSave(draft);
-  }
-
-  return (
-    <PreviewFrame title="참여자" onBack={onBack} backLabel="참여자 목록" compact footer={(
-      <button className={base.primary} form="participant-details" type="submit" disabled={!ready}>
-        참여자 저장
-      </button>
-    )}>
-      <Heading headingRef={headingRef}>{existing ? "참여자 정보 수정" : "참여자 정보 입력"}</Heading>
-      <div className={base.fields}>
-        <form id="participant-details" onSubmit={submit}>
-          <label className={base.field}>
-            <span>표시 이름</span>
-            <input
-              name="name"
-              value={draft.name}
-              onChange={(event) => {
-                const name = event.currentTarget.value;
-                setDraft((current) => ({ ...current, name }));
-              }}
-              required
-            />
-          </label>
-        </form>
-        <PlacePicker
-          label="출발지"
-          floating
-          place={draft.origin}
-          onChange={(origin) => setDraft((current) => ({ ...current, origin }))}
-        />
-        <fieldset className={base.returnField} aria-label="귀가 설정">
-          <label className={base.checkbox}>
-            <input
-              type="checkbox"
-              checked={draft.sameReturn}
-              onChange={(event) => {
-                const sameReturn = event.currentTarget.checked;
-                setDraft((current) => ({ ...current, sameReturn }));
-              }}
-            />
-            출발지로 돌아가요
-          </label>
-          {!draft.sameReturn && (
-            <PlacePicker
-              label="귀가지"
-              floating
-              place={draft.returnTo}
-              onChange={(returnTo) => setDraft((current) => ({ ...current, returnTo }))}
-            />
-          )}
-        </fieldset>
-      </div>
-    </PreviewFrame>
-  );
-}
-
 export function MeetingFlow() {
   const [screen, setScreen] = useState<Screen>({ kind: "create" });
   const [meeting, setMeeting] = useState<MeetingInfo | null>(null);
   const [participants, setParticipants] = useState<readonly DirectParticipant[]>([]);
+  const [session, setSession] = useState<SharedSession | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [recommendation, setRecommendation] = useState<RecommendationState>({ kind: "idle" });
+  const operation = useRef(false);
   const recommendationRequest = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const nextParticipant = useRef(0);
+  const roster: readonly SharedParticipant[] = session?.roster.participants
+    ?? participants.map((person) => ({ ...person, kind: "direct" }));
+  const currentMeeting = session?.roster.meeting ?? meeting;
+  const hasMeeting = Boolean(currentMeeting);
 
   useEffect(() => {
-    if (meeting) heading.current?.focus();
-  }, [meeting, screen.kind]);
+    if (hasMeeting) heading.current?.focus();
+  }, [hasMeeting, screen.kind]);
 
-  useEffect(() => () => recommendationRequest.current?.abort(), []);
+  useEffect(() => {
+    const request = new AbortController();
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(hostStorageKey) ?? "null");
+      if (!stored || typeof stored.hostToken !== "string" || typeof stored.inviteToken !== "string") return;
+      operation.current = true;
+      void requestShare<SharedRoster>("/host", { action: "roster" }, { hostToken: stored.hostToken, signal: request.signal })
+        .then((savedRoster) => {
+          if (request.signal.aborted) return;
+          setMeeting(savedRoster.meeting);
+          setParticipants(savedRoster.participants.filter((person) => person.kind === "direct"));
+          setSession({ hostToken: stored.hostToken, inviteToken: stored.inviteToken, roster: savedRoster });
+          setScreen({ kind: "people" });
+        })
+        .catch((failure: unknown) => {
+          if (request.signal.aborted) return;
+          if (failure instanceof ShareRequestError && [404, 410].includes(failure.status)) rememberHost();
+          setError("저장된 모임을 다시 열지 못했어요.");
+        })
+        .finally(() => { if (!request.signal.aborted) operation.current = false; });
+    } catch {
+      rememberHost();
+    }
+    return () => {
+      request.abort();
+      operation.current = false;
+      recommendationRequest.current?.abort();
+    };
+  }, []);
+
+  function adoptRoster(updated: SharedRoster) {
+    setMeeting(updated.meeting);
+    setParticipants(updated.participants.filter((person) => person.kind === "direct"));
+    setSession((current) => current ? { ...current, roster: updated } : null);
+  }
+
+  async function runOperation(run: () => Promise<void>) {
+    if (operation.current) return;
+    operation.current = true;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await run();
+    } catch (failure) {
+      if (failure instanceof ShareRequestError && [404, 410].includes(failure.status)) {
+        rememberHost();
+        setSession(null);
+        setRecommendation({ kind: "idle" });
+      }
+      setError(failure instanceof ShareRequestError ? failure.message : "요청을 처리하지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      operation.current = false;
+      setBusy(false);
+    }
+  }
+
+  function hostAction(action: object) {
+    return requestShare<SharedRoster>("/host", action, { hostToken: session?.hostToken });
+  }
 
   function showPeople() {
     if (recommendationRequest.current) {
@@ -260,82 +290,160 @@ export function MeetingFlow() {
   }
 
   async function showRecommendation() {
-    if (!hasEnoughParticipants(participants) || recommendationRequest.current) return;
+    if (!hasEnoughParticipants(roster) || recommendationRequest.current || operation.current) return;
     setScreen({ kind: "recommendation" });
     if (recommendation.kind === "ready" && recommendation.result.candidates.length > 0) return;
 
     const request = new AbortController();
     recommendationRequest.current = request;
     setRecommendation({ kind: "loading" });
-    const input: RecommendationParticipant[] = participants.map((participant) => ({
-      id: participant.id,
-      origin: participant.origin.location,
-      returnTo: (participant.returnTo ?? participant.origin).location,
-    }));
     try {
-      const response = await fetch(withBasePath("/api/recommend"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ participants: input }),
-        signal: request.signal,
-      });
-      if (!response.ok) {
-        const reason = response.status === 429 ? "quota" : response.status === 504 ? "timeout" : "unavailable";
-        if (!request.signal.aborted) setRecommendation({ kind: "error", reason });
+      let result: RecommendationResult;
+      if (session) {
+        const response = await requestShare<{ result: RecommendationResult; roster: SharedRoster }>(
+          "/host", { action: "recommend" }, { hostToken: session.hostToken, signal: request.signal },
+        );
+        if (request.signal.aborted) return;
+        adoptRoster(response.roster);
+        result = response.result;
+      } else {
+        const input: RecommendationParticipant[] = participants.map((participant) => ({
+          id: participant.id,
+          origin: participant.origin.location,
+          returnTo: (participant.returnTo ?? participant.origin).location,
+          travelMode: participant.travelMode,
+        }));
+        const response = await fetch(withBasePath("/api/recommend"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ participants: input }),
+          signal: request.signal,
+        });
+        if (!response.ok) throw new ShareRequestError(response.status, "");
+        result = await response.json();
+      }
+      if (!request.signal.aborted) setRecommendation({ kind: "ready", result });
+    } catch (failure) {
+      if (request.signal.aborted) return;
+      const status = failure instanceof ShareRequestError ? failure.status : 0;
+      if (session && [404, 410].includes(status)) {
+        rememberHost();
+        setSession(null);
+        setError("참여 링크가 만료됐어요. 필요한 경우 새 링크를 만들어 주세요.");
+        showPeople();
         return;
       }
-      const result: RecommendationResult = await response.json();
-      if (!request.signal.aborted) setRecommendation({ kind: "ready", result });
-    } catch {
-      if (!request.signal.aborted) setRecommendation({ kind: "error", reason: "unavailable" });
+      const reason = status === 429 ? "quota" : status === 504 ? "timeout" : "unavailable";
+      setRecommendation({ kind: "error", reason });
     } finally {
       if (recommendationRequest.current === request) recommendationRequest.current = null;
     }
   }
 
+  function shareMeeting() {
+    void runOperation(async () => {
+      const active = session ?? await requestShare<SharedSession>("", { meeting: currentMeeting ?? emptyMeeting, participants });
+      if (!session) {
+        setSession(active);
+        rememberHost(active);
+        setRecommendation({ kind: "idle" });
+      }
+      const url = new URL(withBasePath(`/join/${active.inviteToken}`), window.location.origin);
+      try {
+        await navigator.clipboard.writeText(url.href);
+        setNotice("참여 링크를 복사했어요.");
+      } catch {
+        setNotice("참여 링크를 열어 주소를 복사할 수 있어요.");
+      }
+    });
+  }
+
   switch (screen.kind) {
     case "create":
-      return <MeetingDetails meeting={meeting} headingRef={heading} onSave={(info) => {
-        setMeeting(info);
-        showPeople();
+      return <MeetingDetails meeting={currentMeeting} headingRef={heading} busy={busy} error={error} onSave={(info) => {
+        if (session) {
+          void runOperation(async () => {
+            adoptRoster(await hostAction({ action: "update-meeting", meeting: info }));
+            showPeople();
+          });
+        } else if (!operation.current) {
+          setMeeting(info);
+          showPeople();
+        }
       }} />;
     case "participant":
-      return <ParticipantEditor key={screen.id} existing={screen.existing} headingRef={heading} onBack={showPeople}
+      return <ParticipantEditor key={screen.id} existing={screen.existing} headingRef={heading} onBack={busy ? undefined : showPeople}
+        busy={busy} message={error}
         onSave={(draft) => {
-          setParticipants((current) => saveDirectParticipant(current, draft, {
-            kind: screen.existing ? "edit" : "add",
-            id: screen.id,
-          }));
-          setRecommendation({ kind: "idle" });
-          showPeople();
+          const next = saveDirectParticipant(participants, draft, { kind: screen.existing ? "edit" : "add", id: screen.id });
+          if (next === participants) return;
+          if (session) {
+            void runOperation(async () => {
+              adoptRoster(await hostAction({ action: "replace-direct", participants: next }));
+              setRecommendation({ kind: "idle" });
+              showPeople();
+            });
+          } else {
+            setParticipants(next);
+            setRecommendation({ kind: "idle" });
+            showPeople();
+          }
         }}
       />;
     case "people":
       return <PeopleList
-        meeting={meeting ?? emptyMeeting}
-        participants={participants}
+        meeting={currentMeeting ?? emptyMeeting}
+        participants={roster}
+        session={session}
+        busy={busy}
+        error={error}
+        notice={notice}
         headingRef={heading}
-        onBack={() => setScreen({ kind: "create" })}
+        onBack={() => { if (!busy) setScreen({ kind: "create" }); }}
         onAdd={() => {
-          if (!canAddParticipant(participants)) return;
-          nextParticipant.current += 1;
-          setScreen({ kind: "participant", id: `direct-${nextParticipant.current}` });
+          if (!canAddParticipant(roster) || busy) return;
+          setError("");
+          const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+          setScreen({ kind: "participant", id: `direct-${id}` });
         }}
-        onEdit={(existing) => setScreen({ kind: "participant", id: existing.id, existing })}
+        onEdit={(existing) => {
+          setError("");
+          setScreen({ kind: "participant", id: existing.id, existing });
+        }}
         onRemove={(id) => {
-          setParticipants((current) => removeDirectParticipant(current, id));
-          setRecommendation({ kind: "idle" });
-          heading.current?.focus();
+          if (session) {
+            void runOperation(async () => {
+              adoptRoster(await hostAction({ action: "delete", id }));
+              setRecommendation({ kind: "idle" });
+              heading.current?.focus();
+            });
+          } else {
+            setParticipants((current) => removeDirectParticipant(current, id));
+            setRecommendation({ kind: "idle" });
+            heading.current?.focus();
+          }
         }}
         onRecommend={showRecommendation}
+        onShare={shareMeeting}
+        onRefresh={() => void runOperation(async () => {
+          adoptRoster(await hostAction({ action: "roster" }));
+          setRecommendation({ kind: "idle" });
+          setNotice("제출 현황을 새로고침했어요.");
+        })}
       />;
     case "recommendation":
       return <MeetingRecommendations
-        meetingName={meeting?.name ?? ""}
-        participants={participants}
+        meeting={currentMeeting ?? emptyMeeting}
+        participants={roster}
         state={recommendation}
         onBack={showPeople}
         onRetry={showRecommendation}
+        onEditParticipant={(id) => {
+          const existing = participants.find((person) => person.id === id);
+          if (!existing) return;
+          setError("");
+          setScreen({ kind: "participant", id, existing });
+        }}
       />;
   }
 }

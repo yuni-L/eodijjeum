@@ -1,6 +1,7 @@
-import { useState } from "react";
-import type { JourneyAlternative, JourneyData, JourneyLeg, JourneyStep } from "@/shared/journey";
+import { useId, useState } from "react";
+import type { JourneyAlternative, JourneyData, JourneyLeg, JourneyRoute, JourneyStep } from "@/shared/journey";
 import { compareJourneyAlternatives } from "@/shared/route-comparison";
+import { JourneyMap } from "./JourneyMap";
 import styles from "./JourneyComparison.module.css";
 
 const legMessages = {
@@ -68,17 +69,23 @@ function RouteStep({ step }: { step: JourneyStep }) {
   );
 }
 
-function DirectionResult({ id, title, from, to, leg }: {
+function DirectionResult({ id, title, from, to, leg, preferred, initiallyExpanded }: {
   id: string;
   title: string;
   from: string;
   to: string;
   leg: JourneyLeg;
+  preferred?: JourneyRoute;
+  initiallyExpanded?: boolean;
 }) {
-  const [selected, setSelected] = useState<number | null>(null);
   const featured = leg.kind === "ok" ? compareJourneyAlternatives(leg.alternatives) : [];
   const [fastest, fewestTransfers] = featured;
-  const active = selected === null ? undefined : featured[selected];
+  const options = preferred && !featured.some(({ route }) => route === preferred)
+    ? [...featured, { route: preferred, fastest: false, fewestTransfers: false }]
+    : featured;
+  const [selected, setSelected] = useState<number | null>(initiallyExpanded && options.length
+    ? (preferred ? options.findIndex(({ route }) => route === preferred) : 0) : null);
+  const active = selected === null ? undefined : options[selected];
   const detailId = `${id}-details`;
 
   return (
@@ -91,8 +98,8 @@ function DirectionResult({ id, title, from, to, leg }: {
       {leg.kind === "ok" && (
         <>
           <ul className={styles.featured} aria-label={`${title} 기준별 경로`}>
-            {featured.map(({ route, fastest, fewestTransfers }, index) => (
-              <li key={fastest ? "fastest" : "fewest-transfers"}>
+            {options.map(({ route, fastest, fewestTransfers }, index) => (
+              <li key={index}>
                 <button
                   className={styles.routeButton}
                   type="button"
@@ -101,7 +108,7 @@ function DirectionResult({ id, title, from, to, leg }: {
                   onClick={() => setSelected((current) => current === index ? null : index)}
                 >
                   <span className={styles.routeLabel}>
-                    {leg.alternatives.length === 1 ? "조회된 경로"
+                    {route === preferred ? "배려 경로" : leg.alternatives.length === 1 ? "조회된 경로"
                       : fastest && fewestTransfers ? "최단 시간 · 최소 환승"
                         : fastest ? "최단 시간" : "최소 환승"}
                   </span>
@@ -133,6 +140,7 @@ function DirectionResult({ id, title, from, to, leg }: {
                     )}
                   </>
                 ) : <p className={styles.guidance}>이 경로의 탑승 정보가 제공되지 않았어요.</p>}
+                <JourneyMap key={selected} segments={active.route.mapSegments} />
               </>
             )}
           </div>
@@ -147,16 +155,19 @@ function DirectionResult({ id, title, from, to, leg }: {
   );
 }
 
-export function JourneyComparison({ data, origin, meeting, returnTo }: {
+export function JourneyComparison({ data, origin, meeting, returnTo, preferred, initiallyExpanded }: {
   data: JourneyData;
   origin: string;
   meeting: string;
   returnTo: string;
+  preferred?: { outbound?: JourneyRoute; returning?: JourneyRoute };
+  initiallyExpanded?: boolean;
 }) {
+  const id = useId();
   return (
     <div className={styles.comparison}>
-      <DirectionResult id="outbound-heading" title="가는 길" from={origin} to={meeting} leg={data.outbound} />
-      <DirectionResult id="returning-heading" title="돌아오는 길" from={meeting} to={returnTo} leg={data.returning} />
+      <DirectionResult id={`${id}-outbound`} title="가는 길" from={origin} to={meeting} leg={data.outbound} preferred={preferred?.outbound} initiallyExpanded={initiallyExpanded} />
+      <DirectionResult id={`${id}-returning`} title="돌아오는 길" from={meeting} to={returnTo} leg={data.returning} preferred={preferred?.returning} initiallyExpanded={initiallyExpanded} />
     </div>
   );
 }
