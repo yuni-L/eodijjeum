@@ -1,0 +1,142 @@
+.title {
+  font-size: 30px;
+  line-height: 1.25;
+  letter-spacing: -0.06em;
+}
+
+.section {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  border-top: 1px solid var(--color-line);
+  padding-top: 17px;
+}
+
+.section h2 {
+  font-size: 18px;
+  letter-spacing: -0.035em;
+}
+
+.label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.searchRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.searchRow input {
+  min-height: var(--tap-min);
+  min-width: 0;
+  border: 1px solid var(--color-input-line);
+  border-radius: 8px;
+  padding: 0 11px;
+  background: var(--color-bg);
+  font-size: 16px;
+}
+
+.primary,
+.secondary {
+  min-height: var(--tap-min);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 8px 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--color-accent);
+  color: var(--color-bg);
+}
+
+.secondary {
+  background: var(--color-surface-rose);
+  color: var(--color-accent);
+}
+
+.primary:disabled,
+.secondary:disabled {
+  background: var(--color-disabled);
+  color: var(--color-ink-muted);
+  cursor: default;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  gap: 8px;
+}
+
+.check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.hint {
+  color: var(--color-ink-muted);
+  font-size: 13px;
+}
+
+.hint:not(:empty) {
+  margin-top: 5px;
+}
+
+.places {
+  padding: 0;
+  margin: 6px 0 0;
+  list-style: none;
+}
+
+.places button {
+  display: grid;
+  width: 100%;
+  min-height: var(--tap-min);
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+  padding: 7px 10px;
+  background: var(--color-bg);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.places button:hover {
+  background: var(--color-surface-rose);
+}
+
+.places small {
+  color: var(--color-ink-muted);
+}
+
+.summary {
+  margin: 0;
+  border-radius: 8px;
+  padding: 10px 13px;
+  background: var(--color-surface-warm);
+}
+
+.summary div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.summary dt {
+  color: var(--color-ink-muted);
+  font-size: 13px;
+}
+
+.summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
