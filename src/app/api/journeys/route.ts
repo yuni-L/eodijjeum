@@ -2,4 +2,4 @@
 import { createJourneysHandler } from "@/server/journey-api";
 import { getKakaoTransitRoutes } from "@/server/kakao";
 
-export const POST = createJourneysHandler(getKakaoTransitRoutes);
+export const POST = createJourneysHandler(getKakaoTransitRoutes, true);

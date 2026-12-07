@@ -1,7 +1,7 @@
 // 주최자가 직접 입력하는 참여자 목록의 규칙. 화면 상태(메모리)에서만 쓰는 순수 함수다.
 // 참여 링크를 붙일 때도 같은 참여자 모양과 인원 규칙을 쓸 수 있게 저장 방식과 분리했다.
 
-import { isValidCoordinates, type KakaoPlace } from "./journey";
+import { isValidCoordinates, type KakaoPlace, type TravelMode } from "./journey";
 
 export type MeetingInfo = {
   name: string;
@@ -9,12 +9,24 @@ export type MeetingInfo = {
   time: string;
 };
 
+export function meetingSummary({ name, date, time }: MeetingInfo) {
+  const [, month, day] = date.split("-");
+  const [hour, minutes] = time.split(":");
+  const hours = Number(hour);
+  const schedule = [
+    date && `${Number(month)}월 ${Number(day)}일`,
+    time && `${hours < 12 ? "오전" : "오후"} ${hours % 12 || 12}:${minutes}`,
+  ].filter(Boolean).join(" ");
+  return [name, schedule].filter(Boolean).join(" · ");
+}
+
 // returnTo가 null이면 출발지와 같은 곳으로 돌아간다.
 export type DirectParticipant = {
   id: string;
   name: string;
   origin: KakaoPlace;
   returnTo: KakaoPlace | null;
+  travelMode?: TravelMode;
 };
 
 export type ParticipantDraft = {
@@ -22,6 +34,7 @@ export type ParticipantDraft = {
   origin: KakaoPlace | null;
   sameReturn: boolean;
   returnTo: KakaoPlace | null;
+  travelMode?: TravelMode;
 };
 
 export type ParticipantSaveAction = { kind: "add" | "edit"; id: string };
@@ -44,11 +57,11 @@ export function canSaveParticipant(draft: ParticipantDraft): boolean {
   return draft.sameReturn || isUsablePlace(draft.returnTo);
 }
 
-export function canAddParticipant(participants: readonly DirectParticipant[]): boolean {
+export function canAddParticipant(participants: readonly unknown[]): boolean {
   return participants.length < maxParticipants;
 }
 
-export function hasEnoughParticipants(participants: readonly DirectParticipant[]): boolean {
+export function hasEnoughParticipants(participants: readonly unknown[]): boolean {
   return participants.length >= minParticipants && participants.length <= maxParticipants;
 }
 
@@ -59,6 +72,7 @@ export function participantToDraft(participant: DirectParticipant): ParticipantD
     origin: participant.origin,
     sameReturn: participant.returnTo === null,
     returnTo: participant.returnTo,
+    ...(participant.travelMode && { travelMode: participant.travelMode }),
   };
 }
 
@@ -78,6 +92,7 @@ export function saveDirectParticipant(
     name,
     origin: draft.origin,
     returnTo: draft.sameReturn ? null : draft.returnTo,
+    ...(draft.travelMode && { travelMode: draft.travelMode }),
   };
   const index = participants.findIndex((item) => item.id === action.id);
 

@@ -77,7 +77,6 @@ function CreateMeeting() {
 
   return (
     <PreviewFrame
-      title="새 모임"
       compact
       footer={<button className={styles.primary} form="preview-meeting" type="submit">모임 만들기</button>}
     >
@@ -134,7 +133,7 @@ function ShareStrip({ copied }: { copied?: boolean }) {
 
 function People() {
   return (
-    <PreviewFrame title="참여자" backHref="/" backLabel="모임" compact footer={<Action href="loading">추천 보기</Action>}>
+    <PreviewFrame title="참여자" backHref="/preview/create" backLabel="모임" compact footer={<Action href="loading">추천 보기</Action>}>
       <Heading description="정류장 · 9월 12일 오후 2:00">
         누가 오나요? <small className={styles.count}>3명</small>
       </Heading>

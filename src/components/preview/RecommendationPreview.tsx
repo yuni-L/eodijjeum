@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PreviewFrame } from "./PreviewFrame";
 import styles from "./RecommendationPreview.module.css";
+import { RoundTripComparison } from "./RoundTripComparison";
 import {
   type CandidateSummary,
   type HostJourney,
@@ -46,7 +47,6 @@ type Props = {
 const href = (slug: string) => `/preview/${slug}`;
 
 // 두 점 비교의 가로축 끝값(분). 승인 디자인의 점 위치와 같은 비율이다.
-const dumbbellAxisMaxMinutes = 180;
 
 const eulBase = summarize(eulBaseRoutes, "가장 공평한 곳");
 const eulCare = summarize(eulCareRoutes, "가장 공평 · 배려 경로");
@@ -252,48 +252,16 @@ function CandidateList({ items }: { items: readonly CandidateItem[] }) {
 }
 
 function Dumbbell({ eulRoutes }: { eulRoutes: RouteSet }) {
-  const position = (minutes: number) => `${(minutes / dumbbellAxisMaxMinutes) * 100}%`;
-
-  return (
-    <figure className={styles.dumbbell}>
-      <figcaption className={styles.dumbbellTitle}>사람마다 달라지는 왕복</figcaption>
-      <div className={styles.legend}>
-        <span>
-          <i className={styles.pin} aria-hidden="true" />
-          {eulRoutes.candidateName}
-        </span>
-        <span>
-          <i className={`${styles.pin} ${styles.pinHollow}`} aria-hidden="true" />
-          {wangBaseRoutes.candidateName}
-        </span>
-      </div>
-      {eulRoutes.journeys.map((journey) => {
-        const eulMinutes = roundTripMinutes(journey);
-        const wangMinutes = roundTripMinutes(findJourney(wangBaseRoutes, journey.participantName));
-        const low = Math.min(eulMinutes, wangMinutes);
-        const gap = Math.abs(eulMinutes - wangMinutes);
-        return (
-          <div key={journey.participantName} className={styles.rangeRow}>
-            <strong>{journey.participantName}</strong>
-            <div className={styles.rangeTrack} aria-hidden="true">
-              <span className={styles.rangeBetween} style={{ left: position(low), width: position(gap) }} />
-              <i className={`${styles.pin} ${styles.marker}`} style={{ left: position(eulMinutes) }} />
-              <i
-                className={`${styles.pin} ${styles.pinHollow} ${styles.marker}`}
-                style={{ left: position(wangMinutes) }}
-              />
-            </div>
-            <span
-              className={styles.textPair}
-              aria-label={`${eulRoutes.candidateName} ${eulMinutes}분, ${wangBaseRoutes.candidateName} ${wangMinutes}분`}
-            >
-              {eulMinutes}분 / {wangMinutes}분
-            </span>
-          </div>
-        );
-      })}
-    </figure>
-  );
+  return <RoundTripComparison
+    candidates={[eulRoutes.candidateName, wangBaseRoutes.candidateName]}
+    maxSeconds={180 * 60}
+    rows={eulRoutes.journeys.map((journey) => ({
+      id: journey.participantName,
+      name: journey.participantName,
+      firstSeconds: roundTripMinutes(journey) * 60,
+      secondSeconds: roundTripMinutes(findJourney(wangBaseRoutes, journey.participantName)) * 60,
+    }))}
+  />;
 }
 
 function CareSwitch() {

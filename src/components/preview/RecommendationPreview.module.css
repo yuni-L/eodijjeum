@@ -151,7 +151,7 @@
 
 .rangeRow {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) 105px;
+  grid-template-columns: minmax(34px, 22%) minmax(0, 1fr) 105px;
   align-items: center;
   gap: 7px;
   min-height: 27px;
@@ -160,6 +160,7 @@
 .rangeRow strong {
   font-size: 12px;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .rangeTrack {
@@ -187,6 +188,16 @@
   text-align: right;
   color: var(--color-ink-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* 작은 배려 */
@@ -316,7 +327,8 @@ details[open] > .summary::after {
   border-bottom: 1px solid var(--color-line);
 }
 
-.variant a {
+.variant a,
+.variant button {
   min-height: var(--tap-min);
   padding: 9px 3px;
   display: flex;
@@ -327,7 +339,15 @@ details[open] > .summary::after {
   color: var(--color-ink-muted);
 }
 
-.variant a[aria-current="page"] {
+.variant button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: var(--color-bg);
+  cursor: pointer;
+}
+
+.variant a[aria-current="page"],
+.variant button[aria-pressed="true"] {
   border-bottom: 2px solid var(--color-accent);
   color: var(--color-accent);
 }

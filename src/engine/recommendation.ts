@@ -7,10 +7,11 @@
 // 환승·도보는 순위에 쓰지 않는다. 도보 정보가 없는 경로가 많아 같은 기준으로 비교할 수 없기 때문이다.
 
 import type { Coordinates, JourneyData, JourneyLeg } from "@/shared/journey";
-import type { RecommendationParticipant, RecommendedCandidate, RecommendedParticipant } from "@/shared/recommendation";
+import { recommendationCandidateLimit, type RecommendationParticipant, type RecommendedCandidate, type RecommendedParticipant } from "@/shared/recommendation";
 import type { CandidateStation } from "./candidate-stations";
 
 const earthRadiusMeters = 6_371_000;
+const intercitySpreadMeters = 80_000;
 
 export function distanceMeters(a: Coordinates, b: Coordinates): number {
   const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
@@ -26,9 +27,10 @@ export function selectCandidateStations(
   participants: readonly RecommendationParticipant[],
   stations: readonly CandidateStation[],
   limit: number,
+  primaryLimit = Math.min(limit, recommendationCandidateLimit),
 ): CandidateStation[] {
   if (participants.length === 0 || limit <= 0) return [];
-  return stations
+  const ranked = stations
     .map((station) => {
       const distances = participants.map(
         (person) => distanceMeters(person.origin, station.location) + distanceMeters(station.location, person.returnTo),
@@ -37,9 +39,32 @@ export function selectCandidateStations(
       const average = distances.reduce((sum, value) => sum + value, 0) / distances.length;
       return { station, score: longest * 0.7 + average * 0.3 };
     })
-    .sort((a, b) => a.score - b.score || a.station.id.localeCompare(b.station.id))
+    .sort((a, b) => a.score - b.score || a.station.id.localeCompare(b.station.id));
+
+  const endpoints = participants.flatMap(({ origin, returnTo }) => [origin, returnTo]);
+  const intercity = endpoints.some((start, index) =>
+    endpoints.slice(index + 1).some((end) => distanceMeters(start, end) >= intercitySpreadMeters),
+  );
+  if (!intercity || ranked.length === 0 || primaryLimit < 4) {
+    return ranked.slice(0, limit).map(({ station }) => station);
+  }
+
+  // 거리가 먼 모임은 직선거리 상위 두 곳과 지리적으로 유사한 고속철도역·버스터미널을 함께 비교한다.
+  // 대안이 멀거나 빠진 경우에는 원래 직선거리 순위로 자리를 채운다.
+  const primary = new Set(ranked.slice(0, primaryLimit - 2));
+  const nearbyLimit = ranked[0].score + Math.max(20_000, ranked[0].score * 0.2);
+  for (const kind of ["high-speed-rail", "intercity-bus"]) {
+    if ([...primary].some(({ station }) => station.kind === kind)) continue;
+    const next = ranked.find(({ station, score }) => station.kind === kind && score <= nearbyLimit);
+    if (next) primary.add(next);
+  }
+  for (const place of ranked) {
+    if (primary.size >= primaryLimit) break;
+    primary.add(place);
+  }
+  return [...ranked.filter((place) => primary.has(place)), ...ranked.filter((place) => !primary.has(place))]
     .slice(0, limit)
-    .map((item) => item.station);
+    .map(({ station }) => station);
 }
 
 type LegOutcome = { kind: "seconds"; seconds: number } | { kind: "no-route" } | { kind: "unavailable" };

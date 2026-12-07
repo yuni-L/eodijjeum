@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getKakaoRestApiKey } from "./env";
+import { getRouteBudget, reserveRouteCall, type RouteBudgetRefusal } from "./route-budget";
 import {
   normalizeKakaoHttpError,
   normalizePlaceResponse,
@@ -19,9 +20,13 @@ async function requestKakao<T>(
   path: string,
   params: Record<string, string>,
   normalize: (body: unknown) => T,
+  // 키를 확인한 뒤, 실제로 요청하기 직전에 부른다. 거절하면 요청하지 않고 그 결과를 돌려준다.
+  reserve?: () => Promise<RouteBudgetRefusal | undefined>,
 ): Promise<T | KakaoRequestError> {
   const key = getKakaoRestApiKey();
   if (!key) return { kind: "configuration" };
+  const refusal = await reserve?.();
+  if (refusal) return refusal;
 
   const url = new URL(path, "https://dapi.kakao.com");
   url.search = new URLSearchParams(params).toString();
@@ -58,5 +63,6 @@ export async function getKakaoTransitRoutes(
     "/v2/routing/publictraffic",
     { start_x: String(start.lng), start_y: String(start.lat), end_x: String(end.lng), end_y: String(end.lat) },
     normalizeTransitResponse,
+    () => reserveRouteCall(getRouteBudget()),
   );
 }

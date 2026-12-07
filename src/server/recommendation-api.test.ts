@@ -76,6 +76,7 @@ describe("POST /api/recommend: 입력", () => {
     ["빈 id", [a, { ...b, id: "" }]],
     ["좌표가 문자열", [a, { ...b, origin: { lat: "37.5", lng: 127 } }]],
     ["귀가지 없음", [a, { id: "b", origin: b.origin }]],
+    ["지원하지 않는 이동 수단", [a, { ...b, travelMode: "flight" }]],
     ["참여자가 배열이 아님", { a }],
   ])("%s는 400 VALIDATION이고 조회하지 않는다", async (_label, participants) => {
     const getRoutes = syntheticRoutes();
@@ -101,9 +102,11 @@ describe("POST /api/recommend: 입력", () => {
 
   it("가장 큰 정상 요청(6명, 64자 id, 긴 소수 좌표)도 본문 2KB 제한 안에 들어간다", async () => {
     const coordinate = (i: number) => ({ lat: 37.123456789012345 + i / 1000, lng: 127.12345678901234 + i / 1000 });
-    const largest = Array.from({ length: 6 }, (_, i) => ({ id: `${i}`.padStart(64, "x"), origin: coordinate(i), returnTo: coordinate(i + 10) }));
+    const largest = Array.from({ length: 6 }, (_, i) => ({ id: `${i}`.padStart(64, "x"), origin: coordinate(i), returnTo: coordinate(i + 10), travelMode: "driving" }));
     expect(new TextEncoder().encode(JSON.stringify({ participants: largest })).byteLength).toBeLessThanOrEqual(2048);
-    expect((await recommend(syntheticRoutes(), largest)).response.status).toBe(200);
+    const getRoutes = syntheticRoutes();
+    const response = await createRecommendHandler(getRoutes, { stations, getDrivingRoutes: getRoutes })(post({ participants: largest }));
+    expect(response.status).toBe(200);
   });
 
   it("참여자 이름 같은 계약 밖 필드는 응답에 나오지 않는다", async () => {
@@ -113,6 +116,14 @@ describe("POST /api/recommend: 입력", () => {
 });
 
 describe("POST /api/recommend: 조회", () => {
+  it("조회 예약 시간이 지나면 새 카카오 요청을 시작하지 않고 504를 반환한다", async () => {
+    const getRoutes = syntheticRoutes();
+    const response = await createRecommendHandler(getRoutes, { stations, scheduleTimeoutMs: 0 })(post({ participants: [a, b] }));
+    expect(response.status).toBe(504);
+    expect(await response.json()).toMatchObject({ error: { code: "UPSTREAM_TIMEOUT" } });
+    expect(getRoutes).not.toHaveBeenCalled();
+  });
+
   it("후보 4곳 × 2명 × 왕복 = 최대 16회, 같은 방향·같은 좌표 쌍은 한 번만", async () => {
     const getRoutes = syntheticRoutes();
     await recommend(getRoutes);
@@ -125,6 +136,21 @@ describe("POST /api/recommend: 조회", () => {
     const getRoutes = syntheticRoutes();
     await recommend(getRoutes, [a, { ...a, id: "twin" }]);
     expect(getRoutes).toHaveBeenCalledTimes(8);
+  });
+
+  it("같은 좌표를 쓰는 참여자라도 이동 수단이 다르면 각각의 왕복으로 계산한다", async () => {
+    const transit = vi.fn<GetTransitRoutes>(async () => okRoute(1800));
+    const driving = vi.fn<GetTransitRoutes>(async () => okRoute(600));
+    const response = await createRecommendHandler(transit, { stations, getDrivingRoutes: driving, candidateLimit: 1 })(post({
+      participants: [a, { ...a, id: "driver", travelMode: "driving" }],
+    }));
+    expect(response.status).toBe(200);
+    expect(driving).toHaveBeenCalledTimes(2);
+    expect(transit.mock.calls).toEqual(driving.mock.calls);
+    expect(await response.json()).toMatchObject({ candidates: [expect.objectContaining({ participants: [
+      expect.objectContaining({ id: "a", roundTripSeconds: 3600 }),
+      expect.objectContaining({ id: "driver", roundTripSeconds: 1200 }),
+    ] })] });
   });
 
   it("6명이면 최대 48회", async () => {
@@ -161,6 +187,22 @@ describe("POST /api/recommend: 조회", () => {
     expect(getRoutes).toHaveBeenCalledTimes(3);
     expect(response.status).toBe(429);
     expect(await response.json()).toEqual({ error: { code: "QUOTA_EXCEEDED", message: expect.any(String) } });
+  });
+
+  it.each([
+    ["ok", 200],
+    ["no-route", 429],
+  ] as const)("첫 후보가 %s인 뒤 한도에 닿으면 %i를 반환하고 후보를 추가 조회하지 않는다", async (kind, status) => {
+    let calls = 0;
+    const getRoutes = vi.fn<GetTransitRoutes>(async () => {
+      calls += 1;
+      if (calls > 4) return { kind: "quota" };
+      return kind === "ok" ? okRoute(1000) : { kind: "no-route" };
+    });
+    const response = await createRecommendHandler(getRoutes, { stations, concurrency: 1 })(post({ participants: [a, b] }));
+    expect(getRoutes).toHaveBeenCalledTimes(5);
+    expect(response.status).toBe(status);
+    if (status === 200) expect(await response.json()).toMatchObject({ comparedCandidates: 1, estimatedCandidates: 4, quotaReached: true });
   });
 });
 
@@ -239,17 +281,51 @@ describe("POST /api/recommend: 결과", () => {
   });
 
   it("모든 후보가 경로 없음이면 200과 빈 후보", async () => {
-    const { response, body } = await recommend(syntheticRoutes(() => ({ kind: "no-route" })));
+    const getRoutes = syntheticRoutes(() => ({ kind: "no-route" }));
+    const { response, body } = await recommend(getRoutes);
     expect(response.status).toBe(200);
+    expect(getRoutes).toHaveBeenCalledTimes(20);
     expect(body).toEqual({
       candidates: [],
-      estimatedCandidates: 4,
+      estimatedCandidates: 5,
       comparedCandidates: 0,
       unavailableCandidates: 0,
       quotaReached: false,
       fairId: null,
       fastestId: null,
     });
+  });
+
+  it("처음 네 후보가 경로 없음이면 다음 후보를 조회해 실제 왕복이 가능한 곳을 반환한다", async () => {
+    const getRoutes = syntheticRoutes((_start, end) => {
+      if (stations.slice(0, 4).some(({ location }) => location === end)) return { kind: "no-route" };
+    });
+    const { response, body } = await recommend(getRoutes);
+    expect(response.status).toBe(200);
+    expect(getRoutes).toHaveBeenCalledTimes(20);
+    expect(body).toMatchObject({ estimatedCandidates: 5, comparedCandidates: 1, fairId: "s5" });
+  });
+
+  it("전원이 오갈 수 없을 때 확인한 방향이 가장 많은 거점의 상태를 별도로 돌려준다", async () => {
+    const getRoutes = syntheticRoutes((start, end) => {
+      const reachesFirstStation = start === stations[0].location || end === stations[0].location;
+      const firstPerson = start.lat === a.origin.lat || end.lat === a.returnTo.lat;
+      return reachesFirstStation && firstPerson ? undefined : { kind: "no-route" };
+    });
+    const response = await createRecommendHandler(getRoutes, { stations, includeDetails: true })(post({ participants: [a, b] }));
+    const result = await response.json();
+    expect(result.candidates).toEqual([]);
+    expect(result.routeCheck).toMatchObject({ id: "s1", participants: [
+      { id: "a", journey: { outbound: { kind: "ok" }, returning: { kind: "ok" } } },
+      { id: "b", journey: { outbound: { kind: "no-route" }, returning: { kind: "no-route" } } },
+    ] });
+  });
+
+  it("첫 조회가 장애로 끝나면 다음 후보를 조회하지 않는다", async () => {
+    const getRoutes = syntheticRoutes(() => ({ kind: "timeout" }));
+    const { response } = await recommend(getRoutes);
+    expect(response.status).toBe(504);
+    expect(getRoutes).toHaveBeenCalledTimes(16);
   });
 
   it.each([
