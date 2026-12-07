@@ -40,6 +40,13 @@
   font-size: 22px;
 }
 
+button.back {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
 .main,
 .compact {
   display: flex;

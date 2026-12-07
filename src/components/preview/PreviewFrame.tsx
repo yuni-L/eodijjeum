@@ -5,6 +5,7 @@ import styles from "./PreviewFrame.module.css";
 type Props = {
   title?: string;
   backHref?: string;
+  onBack?: () => void;
   backLabel?: string;
   footer?: ReactNode;
   compact?: boolean;
@@ -14,6 +15,7 @@ type Props = {
 export function PreviewFrame({
   title,
   backHref,
+  onBack,
   backLabel,
   footer,
   compact,
@@ -22,7 +24,12 @@ export function PreviewFrame({
   return (
     <div className={styles.screen}>
       <header className={styles.top}>
-        {backHref ? (
+        {onBack ? (
+          <button className={styles.back} type="button" onClick={onBack}>
+            <span aria-hidden="true">‹</span>
+            {backLabel ?? "뒤로"}
+          </button>
+        ) : backHref ? (
           <Link className={styles.back} href={backHref}>
             <span aria-hidden="true">‹</span>
             {backLabel ?? "뒤로"}
