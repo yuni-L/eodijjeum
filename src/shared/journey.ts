@@ -6,6 +6,16 @@ export type Coordinates = {
   lng: number;
 };
 
+export type TravelMode = "transit" | "driving";
+
+export function isTravelMode(value: unknown): value is TravelMode {
+  return value === "transit" || value === "driving";
+}
+
+export function travelModeLabel(mode?: TravelMode): string {
+  return mode === "driving" ? "자차" : "대중교통";
+}
+
 export type KakaoPlace = {
   id: string;
   name: string;
@@ -22,6 +32,7 @@ export type JourneyAlternative = {
   durationSeconds: number;
   transfers: number;
   walking: WalkingDistance;
+  drivingDistanceMeters?: number;
 };
 
 // 경로의 구간. 응답에 없는 값은 null로 두고 0이나 빈 문자열로 채우지 않는다.
@@ -47,6 +58,7 @@ export type JourneyStep =
 export type JourneyRoute = JourneyAlternative & {
   steps: JourneyStep[];
   stepsComplete: boolean;
+  mapSegments?: { mode: "BUS" | "SUBWAY" | "WALKING"; points: Coordinates[] }[];
 };
 
 export type JourneyLegFailureKind =
@@ -85,7 +97,10 @@ export type ApiErrorCode =
   | "QUOTA_EXCEEDED"
   | "UPSTREAM_TIMEOUT"
   | "UPSTREAM_ERROR"
-  | "CONFIGURATION";
+  | "CONFIGURATION"
+  | "NOT_FOUND"
+  | "EXPIRED"
+  | "FULL";
 
 export type ApiErrorResponse = {
   error: {

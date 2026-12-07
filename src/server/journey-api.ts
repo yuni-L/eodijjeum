@@ -14,7 +14,8 @@ import type {
   WalkingDistance,
 } from "@/shared/journey";
 import { isValidCoordinates, placeQueryMaxLength, placeQueryMinLength } from "@/shared/journey";
-import type { KakaoHttpError, KakaoPlaceResponse, KakaoTransitResponse } from "./kakao-response";
+import { compareJourneyAlternatives } from "@/shared/route-comparison";
+import type { KakaoHttpError, KakaoPlaceResponse, KakaoTransitResponse, TransitRoute } from "./kakao-response";
 
 type RequestFailure = KakaoHttpError | { kind: "timeout" } | { kind: "configuration" };
 
@@ -25,7 +26,8 @@ export type SearchPlaces = (query: string) => Promise<PlaceSearchResult>;
 export type GetTransitRoutes = (start: Coordinates, end: Coordinates) => Promise<TransitResult>;
 
 // 요청 본문은 짧은 JSON만 받는다. Content-Length가 크면 읽지 않고, 스트림은 이 바이트 수를 넘는 순간 읽기를 멈춘다.
-const maxBodyBytes = 2048;
+// 참여 링크처럼 장소 정보를 여러 개 담는 API는 readJsonBody에 더 큰 상한을 따로 넘긴다.
+const defaultMaxBodyBytes = 2048;
 
 const noStore = { "Cache-Control": "no-store" };
 
@@ -35,6 +37,9 @@ const errorStatus: Record<ApiErrorCode, number> = {
   UPSTREAM_TIMEOUT: 504,
   UPSTREAM_ERROR: 502,
   CONFIGURATION: 503,
+  NOT_FOUND: 404,
+  EXPIRED: 410,
+  FULL: 409,
 };
 
 const errorMessage: Record<ApiErrorCode, string> = {
@@ -43,6 +48,9 @@ const errorMessage: Record<ApiErrorCode, string> = {
   UPSTREAM_TIMEOUT: "응답이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요.",
   UPSTREAM_ERROR: "지금은 조회할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
   CONFIGURATION: "지금은 조회할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+  NOT_FOUND: "링크를 찾을 수 없어요. 주소를 확인해 주세요.",
+  EXPIRED: "링크가 만료됐어요.",
+  FULL: "참여 인원이 다 찼어요.",
 };
 
 export function json(data: unknown, status = 200): Response {
@@ -60,7 +68,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-async function readLimitedText(request: Request): Promise<string | undefined> {
+async function readLimitedText(request: Request, maxBodyBytes: number): Promise<string | undefined> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBodyBytes) return undefined;
   if (!request.body) return undefined;
@@ -96,8 +104,11 @@ async function readLimitedText(request: Request): Promise<string | undefined> {
   }
 }
 
-export async function readJsonBody(request: Request): Promise<Record<string, unknown> | undefined> {
-  const text = await readLimitedText(request);
+export async function readJsonBody(
+  request: Request,
+  maxBodyBytes = defaultMaxBodyBytes,
+): Promise<Record<string, unknown> | undefined> {
+  const text = await readLimitedText(request, maxBodyBytes);
   if (!text) return undefined;
   try {
     return record(JSON.parse(text));
@@ -159,32 +170,47 @@ function toStep(step: JourneyStep): JourneyStep {
   };
 }
 
-function toRoute(route: JourneyRoute): JourneyRoute {
+function toRoute(route: TransitRoute, includeMap: boolean): JourneyRoute {
   return {
     durationSeconds: route.durationSeconds,
     transfers: route.transfers,
     walking: toWalking(route.walking),
+    ...(route.drivingDistanceMeters !== undefined && { drivingDistanceMeters: route.drivingDistanceMeters }),
     steps: route.steps.map(toStep),
     stepsComplete: route.stepsComplete,
+    ...(includeMap && {
+      mapSegments: route.segments
+        .filter(({ points }) => points.length > 0)
+        .map(({ mode, points }) => ({ mode, points })),
+    }),
   };
 }
 
+function visibleMapRoutes(routes: readonly TransitRoute[]) {
+  const featured = compareJourneyAlternatives(routes).map(({ route }) => route);
+  const shortWalk = routes.flatMap((route) => route.walking.kind === "known"
+    ? [{ route, meters: route.walking.meters }] : [])
+    .sort((a, b) => a.meters - b.meters || a.route.durationSeconds - b.route.durationSeconds)[0];
+  return shortWalk ? [...featured, shortWalk.route] : featured;
+}
+
 // 본인 조회 응답. 시간·환승·도보와 구간(이동 수단, 노선, 탄 곳·내린 곳, 안내)을 허용 필드만 골라 새 객체로 만든다.
-// 지도 좌표(segments)는 내보내지 않는다. 정류장 이름과 안내는 위치를 드러내므로 주최자용 응답에는 이 함수를 쓰지 않는다.
-export function toJourneyLeg(result: TransitResult): JourneyLeg {
+// 지도 좌표와 정류장 이름은 위치를 드러내므로 참여 링크 제출자의 주최자용 응답은 별도로 정리한다.
+export function toJourneyLeg(result: TransitResult, includeMap = false): JourneyLeg {
   if (result.kind === "ok") {
+    const mappedRoutes = includeMap ? visibleMapRoutes(result.routes) : [];
     return {
       kind: "ok",
-      alternatives: result.routes.map(toRoute),
+      alternatives: result.routes.map((route) => toRoute(route, mappedRoutes.includes(route))),
       directionsUrl: result.directionsUrl,
     };
   }
   return { kind: result.kind };
 }
 
-export async function safeTransit(getRoutes: GetTransitRoutes, start: Coordinates, end: Coordinates): Promise<JourneyLeg> {
+export async function safeTransit(getRoutes: GetTransitRoutes, start: Coordinates, end: Coordinates, includeMap = false): Promise<JourneyLeg> {
   try {
-    return toJourneyLeg(await getRoutes(start, end));
+    return toJourneyLeg(await getRoutes(start, end), includeMap);
   } catch {
     return { kind: "upstream-error" };
   }
@@ -221,15 +247,15 @@ export function createPlacesHandler(searchPlaces: SearchPlaces) {
   };
 }
 
-export function createJourneysHandler(getRoutes: GetTransitRoutes) {
+export function createJourneysHandler(getRoutes: GetTransitRoutes, includeMap = false) {
   return async function POST(request: Request): Promise<Response> {
     const input = parseJourneyRequest(await readJsonBody(request));
     if (!input) return errorResponse("VALIDATION");
 
     // 가는 편과 돌아오는 편은 방향이 달라 따로 조회한다. 한쪽 실패가 다른 쪽 결과를 지우지 않는다.
     const [outbound, returning] = await Promise.all([
-      safeTransit(getRoutes, input.origin, input.meeting),
-      safeTransit(getRoutes, input.meeting, input.returnTo),
+      safeTransit(getRoutes, input.origin, input.meeting, includeMap),
+      safeTransit(getRoutes, input.meeting, input.returnTo, includeMap),
     ]);
     const data: JourneyData = { outbound, returning };
     return json(data);

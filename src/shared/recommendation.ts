@@ -1,12 +1,13 @@
 // 약속 장소 추천 API의 계약. 서버와 브라우저가 함께 쓴다.
 // 요청에는 참여자 이름을 넣지 않는다. id는 화면이 참여자를 다시 찾는 데만 쓴다.
 
-import type { Coordinates, JourneyData } from "./journey";
+import type { Coordinates, JourneyData, TravelMode } from "./journey";
 
 export type RecommendationParticipant = {
   id: string;
   origin: Coordinates;
   returnTo: Coordinates;
+  travelMode?: TravelMode;
 };
 
 export type RecommendationRequest = {
@@ -28,10 +29,21 @@ export type RecommendedCandidate = {
   participants: RecommendedParticipant[];
 };
 
+export type CandidateRouteCheck = {
+  id: string;
+  name: string;
+  location: Coordinates;
+  participants: { id: string; journey: JourneyData }[];
+};
+
 export type RecommendationResult = {
   // 화면에 보여 줄 후보. 가장 공평한 곳이 먼저 오고, 최대 2곳이다.
   // 가장 공평한 곳과 가장 빠른 곳이 같으면 공평성 차순위 후보를 두 번째로 둔다(있을 때만).
   candidates: RecommendedCandidate[];
+  // 작은 배려는 같은 조회 결과에서 전체 비교 가능 후보를 다시 평가한다.
+  eligibleCandidates?: RecommendedCandidate[];
+  // 전원 왕복을 확인하지 못했을 때 주최자가 방향별 상태를 확인하는 참고 거점.
+  routeCheck?: CandidateRouteCheck;
   // 경로를 조회하려고 고른 후보 수.
   estimatedCandidates: number;
   // 모든 참여자의 왕복 경로를 확인해 비교에 넣은 후보 수(카드 2곳을 고르기 전).
@@ -45,7 +57,7 @@ export type RecommendationResult = {
   fastestId: string | null;
 };
 
-// 첫 버전의 호출 상한: 후보 4곳 × 최대 6명 × 왕복 2방향 = 48회. 동시에 6개까지 조회한다.
-// 기획서 초안의 8곳보다 적다. 앱 전체 호출 예산 장치가 생기면 다시 정한다.
+// 기본 4곳에서 모두 경로 없음이 확인될 때만 다음 4곳을 조회한다.
 export const recommendationCandidateLimit = 4;
+export const recommendationFallbackLimit = 4;
 export const recommendationConcurrency = 6;
