@@ -20,6 +20,7 @@ import base from "@/components/preview/HostPreview.module.css";
 import styles from "./MeetingFlow.module.css";
 import { MeetingRecommendations, type RecommendationState } from "./MeetingRecommendations";
 import { ParticipantEditor } from "./ParticipantEditor";
+import { exampleParticipants } from "./example-participants";
 import { withBasePath } from "@/shared/base-path";
 import { requestShare, ShareRequestError } from "./share-client";
 
@@ -115,7 +116,7 @@ function MeetingDetails({ meeting, onSave, headingRef, busy, error }: {
   );
 }
 
-function PeopleList({ meeting, participants, session, busy, notice, error, headingRef, onBack, onAdd, onEdit, onRemove, onRecommend, onShare, onRefresh }: {
+function PeopleList({ meeting, participants, session, busy, notice, error, headingRef, onBack, onAdd, onFillExample, onEdit, onRemove, onRecommend, onShare, onRefresh }: {
   meeting: MeetingInfo;
   participants: readonly SharedParticipant[];
   session: SharedSession | null;
@@ -125,6 +126,7 @@ function PeopleList({ meeting, participants, session, busy, notice, error, headi
   headingRef: Ref<HTMLHeadingElement>;
   onBack: () => void;
   onAdd: () => void;
+  onFillExample: () => void;
   onEdit: (participant: DirectParticipant) => void;
   onRemove: (id: string) => void;
   onRecommend: () => void;
@@ -169,8 +171,12 @@ function PeopleList({ meeting, participants, session, busy, notice, error, headi
           <button className={styles.add} type="button" disabled={!canAdd || busy} onClick={onAdd}>
             <span aria-hidden="true">＋</span> 직접 추가
           </button>
+          {!session && count === 0 && !busy && (
+            <button className={styles.add} type="button" onClick={onFillExample}>예시 참여자로 채우기</button>
+          )}
           {session && <button className={styles.add} type="button" disabled={busy} onClick={onRefresh}>제출 현황 새로고침</button>}
         </div>
+        {!session && notice && <p role="status" className={base.caption}>{notice}</p>}
       </section>
       <section className={base.shareStrip} aria-label="참여 링크">
         <div className={base.stack}>
@@ -185,7 +191,7 @@ function PeopleList({ meeting, participants, session, busy, notice, error, headi
             참여 링크 열기
           </a>
         )}
-        {notice && <p role="status" className={base.caption}>{notice}</p>}
+        {session && notice && <p role="status" className={base.caption}>{notice}</p>}
       </section>
       {error && <p role="alert">{error}</p>}
       {!canRecommend && (
@@ -386,6 +392,7 @@ export function MeetingFlow() {
           } else {
             setParticipants(next);
             setRecommendation({ kind: "idle" });
+            setNotice("");
             showPeople();
           }
         }}
@@ -406,6 +413,14 @@ export function MeetingFlow() {
           const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("");
           setScreen({ kind: "participant", id: `direct-${id}` });
         }}
+        onFillExample={() => {
+          if (session || roster.length > 0 || operation.current) return;
+          setParticipants(exampleParticipants);
+          setRecommendation({ kind: "idle" });
+          setError("");
+          setNotice(`예시 참여자 ${exampleParticipants.length}명을 넣었어요. 수정하거나 삭제할 수 있어요.`);
+          heading.current?.focus();
+        }}
         onEdit={(existing) => {
           setError("");
           setScreen({ kind: "participant", id: existing.id, existing });
@@ -420,6 +435,7 @@ export function MeetingFlow() {
           } else {
             setParticipants((current) => removeDirectParticipant(current, id));
             setRecommendation({ kind: "idle" });
+            setNotice("");
             heading.current?.focus();
           }
         }}
