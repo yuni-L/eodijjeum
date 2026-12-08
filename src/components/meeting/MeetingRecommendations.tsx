@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { JourneyComparison } from "@/components/journey/JourneyComparison";
 import { PreviewFrame } from "@/components/preview/PreviewFrame";
 import { RoundTripComparison } from "@/components/preview/RoundTripComparison";
@@ -13,6 +13,7 @@ import { chooseSmallCare, type CareItem, type PreferredRoutes } from "@/engine/s
 import { compareJourneyAlternatives } from "@/shared/route-comparison";
 import local from "./MeetingRecommendations.module.css";
 import { RecommendationExplanation } from "./RecommendationExplanation";
+import { RecommendationMap } from "./RecommendationMap";
 
 export type RecommendationState =
   | { kind: "idle" | "loading" }
@@ -148,7 +149,8 @@ function CandidateResults({ result, participants, meetingTime, detail, onDetail,
   const careOptions = useRef<HTMLDetailsElement>(null);
   const careSelect = useRef<HTMLSelectElement>(null);
   const careOutcome = useRef<HTMLDivElement>(null);
-  const careResult = careParticipant ? chooseSmallCare(result, careParticipant, careItem) : null;
+  const careResult = useMemo(() => careParticipant ? chooseSmallCare(result, careParticipant, careItem) : null,
+    [result, careParticipant, careItem]);
   const care = showCare && careResult?.kind === "choice" ? careResult : null;
   const candidate = care?.candidate ?? result.candidates.find(({ id }) => id === candidateId) ?? result.candidates[0];
   const explanationReference = result.candidates.find(({ id }) => id !== candidate.id);
@@ -161,6 +163,9 @@ function CandidateResults({ result, participants, meetingTime, detail, onDetail,
       ? result.candidates.map((item) => item.id === care.candidate.id ? care.candidate : item)
       : [...result.candidates, care.candidate]
     : result.candidates;
+  const extraMapCandidate = care && !result.candidates.some(({ id }) => id === care.candidate.id) ? care.candidate : null;
+  const mapCandidates = useMemo(() => extraMapCandidate ? [...result.candidates, extraMapCandidate] : result.candidates,
+    [result.candidates, extraMapCandidate]);
   const shorterLongest = baselineComparison ? Math.round((baselineComparison.maxRoundTripSeconds - baseline.maxRoundTripSeconds) / 60) : 0;
   const fastest = result.candidates.find(({ id }) => id === result.fastestId);
   const reference = result.candidates.find(({ id }) => id !== fastest?.id);
@@ -317,6 +322,7 @@ function CandidateResults({ result, participants, meetingTime, detail, onDetail,
           </button>
         ))}
       </section>
+      <RecommendationMap participants={participants} candidates={mapCandidates} selectedId={candidate.id} />
       {result.candidates.length === 2 && compareWith && (
         <RoundTripComparison
           candidates={[care?.candidate.name ?? baseline.name, compareWith.name]}

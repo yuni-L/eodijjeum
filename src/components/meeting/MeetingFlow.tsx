@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, MouseEvent, ReactNode, Ref } from "react";
 import { PreviewFrame } from "@/components/preview/PreviewFrame";
 import {
@@ -216,8 +216,10 @@ export function MeetingFlow() {
   const operation = useRef(false);
   const recommendationRequest = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const roster: readonly SharedParticipant[] = session?.roster.participants
-    ?? participants.map((person) => ({ ...person, kind: "direct" }));
+  const roster = useMemo<readonly SharedParticipant[]>(
+    () => session?.roster.participants ?? participants.map((person) => ({ ...person, kind: "direct" })),
+    [session, participants],
+  );
   const currentMeeting = session?.roster.meeting ?? meeting;
   const hasMeeting = Boolean(currentMeeting);
 

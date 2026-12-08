@@ -175,6 +175,7 @@ describe("redactLinkedJourneys", () => {
       {
         id: "s1",
         name: "합성역",
+        location: { lat: 37.5, lng: 127 },
         maxRoundTripSeconds: 2400,
         totalRoundTripSeconds: 4800,
         participants: [
@@ -198,6 +199,7 @@ describe("redactLinkedJourneys", () => {
       {
         id: "s2",
         name: "합성2역",
+        location: { lat: 37.51, lng: 127.01 },
         maxRoundTripSeconds: 3000,
         totalRoundTripSeconds: 5000,
         participants: [
@@ -210,6 +212,7 @@ describe("redactLinkedJourneys", () => {
 
   it("링크 제출자는 시간·환승·도보만 남기고, 모든 단계에서 허용하지 않은 필드는 빠진다", () => {
     const redacted = redactLinkedJourneys(result, new Set(["link-x"]));
+    expect(redacted.candidates[0].location).toEqual({ lat: 37.5, lng: 127 });
     const link = redacted.candidates[0].participants[1];
     expect(link.journey.outbound).toEqual({
       kind: "ok",
@@ -227,6 +230,7 @@ describe("redactLinkedJourneys", () => {
 
   it("eligibleCandidates도 같은 허용 목록으로 줄인다", () => {
     const redacted = redactLinkedJourneys(withEligible, new Set(["link-x"]));
+    expect(redacted.eligibleCandidates?.[0].location).toEqual({ lat: 37.51, lng: 127.01 });
     expect(Object.keys(redacted).sort()).toEqual(
       [
         "candidates",

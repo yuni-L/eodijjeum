@@ -127,6 +127,7 @@ export function evaluateCandidate(
     candidate: {
       id: station.id,
       name: station.name,
+      location: station.location,
       maxRoundTripSeconds: Math.max(...roundTrips),
       totalRoundTripSeconds: roundTrips.reduce((sum, value) => sum + value, 0),
       participants: people,
