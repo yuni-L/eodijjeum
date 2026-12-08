@@ -245,6 +245,7 @@ export function redactCandidateForHost(candidate: RecommendedCandidate, linkIds:
   return {
     id: candidate.id,
     name: candidate.name,
+    location: { lat: candidate.location.lat, lng: candidate.location.lng },
     maxRoundTripSeconds: candidate.maxRoundTripSeconds,
     totalRoundTripSeconds: candidate.totalRoundTripSeconds,
     participants: candidate.participants.map((participant) => ({

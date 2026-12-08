@@ -21,7 +21,7 @@ function candidate(id: string, cared: JourneyLeg, other: number): RecommendedCan
   const second: JourneyLeg = leg(route(other, 0));
   const caredSeconds = cared.kind === "ok" ? cared.alternatives[0].durationSeconds : 0;
   return {
-    id, name: id, maxRoundTripSeconds: Math.max(caredSeconds, other) * 2,
+    id, name: id, location: { lat: 37.5, lng: 127 }, maxRoundTripSeconds: Math.max(caredSeconds, other) * 2,
     totalRoundTripSeconds: (caredSeconds + other) * 2,
     participants: [
       { id: "a", journey: { outbound: cared, returning: cared }, roundTripSeconds: caredSeconds * 2 },

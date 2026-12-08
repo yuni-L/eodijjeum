@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { JourneyComparison } from "@/components/journey/JourneyComparison";
 import { PreviewFrame } from "@/components/preview/PreviewFrame";
 import { RoundTripComparison } from "@/components/preview/RoundTripComparison";
@@ -8,11 +8,12 @@ import { kakaoDirectionsUrl } from "@/shared/kakao-directions";
 import type { MeetingInfo } from "@/shared/meeting";
 import type { SharedParticipant } from "@/shared/share";
 import type { CandidateRouteCheck, RecommendationResult, RecommendedCandidate } from "@/shared/recommendation";
-import type { ExplanationResult } from "@/shared/recommendation-explanation";
+import type { ExplanationFocus } from "@/shared/recommendation-explanation";
 import { chooseSmallCare, type CareItem, type PreferredRoutes } from "@/engine/small-care";
 import { compareJourneyAlternatives } from "@/shared/route-comparison";
 import local from "./MeetingRecommendations.module.css";
 import { RecommendationExplanation } from "./RecommendationExplanation";
+import { RecommendationMap } from "./RecommendationMap";
 
 export type RecommendationState =
   | { kind: "idle" | "loading" }
@@ -23,6 +24,7 @@ type Props = {
   meeting: MeetingInfo;
   participants: readonly SharedParticipant[];
   state: RecommendationState;
+  baselineExplanation?: ExplanationFocus;
   onBack: () => void;
   onRetry: () => void;
   onEditParticipant: (id: string) => void;
@@ -132,27 +134,27 @@ function changeLabel(change: number, format: (value: number) => string) {
   return change === 0 ? "변화 없음" : `${change > 0 ? "+" : "−"}${format(Math.abs(change))}`;
 }
 
-function CandidateResults({ result, participants, meetingTime, detail, onDetail, detailHeading }: {
+function CandidateResults({ result, participants, meetingTime, detail, onDetail, detailHeading, baselineExplanation }: {
   result: RecommendationResult;
   participants: readonly SharedParticipant[];
   meetingTime: string;
   detail: Detail | null;
   onDetail: (participantId?: string) => void;
   detailHeading: React.Ref<HTMLHeadingElement>;
+  baselineExplanation?: ExplanationFocus;
 }) {
   const [candidateId, setCandidateId] = useState(result.fairId);
   const [careParticipant, setCareParticipant] = useState("");
   const [careItem, setCareItem] = useState<CareItem>("transfers");
   const [showCare, setShowCare] = useState(false);
-  const [explanations, setExplanations] = useState<Record<string, ExplanationResult>>({});
   const careOptions = useRef<HTMLDetailsElement>(null);
   const careSelect = useRef<HTMLSelectElement>(null);
   const careOutcome = useRef<HTMLDivElement>(null);
-  const careResult = careParticipant ? chooseSmallCare(result, careParticipant, careItem) : null;
+  const careResult = useMemo(() => careParticipant ? chooseSmallCare(result, careParticipant, careItem) : null,
+    [result, careParticipant, careItem]);
   const care = showCare && careResult?.kind === "choice" ? careResult : null;
   const candidate = care?.candidate ?? result.candidates.find(({ id }) => id === candidateId) ?? result.candidates[0];
   const explanationReference = result.candidates.find(({ id }) => id !== candidate.id);
-  const explanationKey = `${candidate.id}:${candidate.participants.map(({ roundTripSeconds }) => roundTripSeconds).join(",")}`;
   const baseline = result.candidates.find(({ id }) => id === result.fairId) ?? result.candidates[0];
   const baselineComparison = result.candidates.find(({ id }) => id !== baseline.id);
   const compareWith = care ? result.candidates.find(({ id }) => id !== care.candidate.id) : baselineComparison;
@@ -161,6 +163,9 @@ function CandidateResults({ result, participants, meetingTime, detail, onDetail,
       ? result.candidates.map((item) => item.id === care.candidate.id ? care.candidate : item)
       : [...result.candidates, care.candidate]
     : result.candidates;
+  const extraMapCandidate = care && !result.candidates.some(({ id }) => id === care.candidate.id) ? care.candidate : null;
+  const mapCandidates = useMemo(() => extraMapCandidate ? [...result.candidates, extraMapCandidate] : result.candidates,
+    [result.candidates, extraMapCandidate]);
   const shorterLongest = baselineComparison ? Math.round((baselineComparison.maxRoundTripSeconds - baseline.maxRoundTripSeconds) / 60) : 0;
   const fastest = result.candidates.find(({ id }) => id === result.fastestId);
   const reference = result.candidates.find(({ id }) => id !== fastest?.id);
@@ -317,6 +322,7 @@ function CandidateResults({ result, participants, meetingTime, detail, onDetail,
           </button>
         ))}
       </section>
+      <RecommendationMap participants={participants} candidates={mapCandidates} selectedId={candidate.id} />
       {result.candidates.length === 2 && compareWith && (
         <RoundTripComparison
           candidates={[care?.candidate.name ?? baseline.name, compareWith.name]}
@@ -399,11 +405,9 @@ function CandidateResults({ result, participants, meetingTime, detail, onDetail,
           {careChanges}
         </div>
         <RecommendationExplanation
-          key={explanationKey}
           chosen={candidate}
           reference={explanationReference}
-          answer={explanations[explanationKey]}
-          onAnswer={(answer) => setExplanations((current) => ({ ...current, [explanationKey]: answer }))}
+          focus={!care && candidate.id === baseline.id ? baselineExplanation : undefined}
         />
         <table className={`${styles.routeTable} ${local.metricTable}`} aria-label="참여자별 가는 편과 돌아오는 편">
           <thead>
@@ -468,7 +472,7 @@ function CandidateResults({ result, participants, meetingTime, detail, onDetail,
   );
 }
 
-export function MeetingRecommendations({ meeting, participants, state, onBack, onRetry, onEditParticipant }: Props) {
+export function MeetingRecommendations({ meeting, participants, state, baselineExplanation, onBack, onRetry, onEditParticipant }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const result = state.kind === "ready" ? state.result : null;
@@ -510,7 +514,7 @@ export function MeetingRecommendations({ meeting, participants, state, onBack, o
       {!detail && !quotaReached && hasCandidates && unavailable && (
         <p role="status" className={styles.note}>일부 경로를 불러오지 못해 확인한 후보만 비교했어요.</p>
       )}
-      {result && hasCandidates && <CandidateResults result={result} participants={participants} meetingTime={meeting.time}
+      {result && hasCandidates && <CandidateResults result={result} participants={participants} meetingTime={meeting.time} baselineExplanation={baselineExplanation}
         detail={detail} onDetail={(participantId) => setDetail({ participantId })} detailHeading={heading} />}
       {!loading && !hasCandidates && (
         <>

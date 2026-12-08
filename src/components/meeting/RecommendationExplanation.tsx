@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { withBasePath } from "@/shared/base-path";
-import type { ExplanationFocus, ExplanationMetric, ExplanationResult } from "@/shared/recommendation-explanation";
-import type { RecommendedCandidate } from "@/shared/recommendation";
+import { explanationFocuses, type ExplanationFocus, type ExplanationMetric, type ExplanationResult } from "@/shared/recommendation-explanation";
+import type { RecommendationResult, RecommendedCandidate } from "@/shared/recommendation";
 import styles from "@/components/preview/RecommendationPreview.module.css";
-import local from "./MeetingRecommendations.module.css";
 
 function minutes(seconds: number) {
   return seconds > 0 && seconds < 30 ? "1분 미만" : `${Math.round(seconds / 60)}분`;
@@ -38,70 +37,56 @@ function explanation(focus: ExplanationFocus, chosen: RecommendedCandidate, refe
   return gapComparison;
 }
 
-export function RecommendationExplanation({ chosen, reference, answer, onAnswer }: {
+export function useRecommendationExplanation(result: RecommendationResult | null) {
+  const [answer, setAnswer] = useState<{ result: RecommendationResult; focus: ExplanationFocus }>();
+  const chosen = result?.candidates.find(({ id }) => id === result.fairId) ?? result?.candidates[0];
+  const reference = result?.candidates.find(({ id }) => id !== chosen?.id);
+  const body = chosen && reference ? JSON.stringify({
+    people: chosen.participants.length,
+    selected: metric(chosen),
+    comparison: metric(reference),
+  }) : null;
+
+  useEffect(() => {
+    if (!result || !body) return;
+    const controller = new AbortController();
+    // 개발 환경에서 React가 effect를 점검하는 첫 실행은 실제 요청 전에 정리된다.
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(withBasePath("/api/recommend-explanation"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const { source, focus } = await response.json() as ExplanationResult;
+        if (!controller.signal.aborted && source === "ai" && explanationFocuses.includes(focus)) setAnswer({ result, focus });
+      } catch {
+        // 요청을 완료할 수 없으면 이미 보여주는 계산 근거를 그대로 사용한다.
+      }
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [body, result]);
+
+  return answer && answer.result === result ? answer.focus : undefined;
+}
+
+export function RecommendationExplanation({ chosen, reference, focus }: {
   chosen: RecommendedCandidate;
   reference?: RecommendedCandidate;
-  answer?: ExplanationResult;
-  onAnswer: (answer: ExplanationResult) => void;
+  focus?: ExplanationFocus;
 }) {
-  const [pending, setPending] = useState(false);
-  const request = useRef<AbortController | null>(null);
-  const resultText = useRef<HTMLParagraphElement>(null);
-  const requestedHere = useRef(false);
   const fallback = reference && chosen.totalRoundTripSeconds < reference.totalRoundTripSeconds ? "total"
     : reference && chosen.maxRoundTripSeconds < reference.maxRoundTripSeconds ? "longest" : "balance";
 
-  useEffect(() => () => request.current?.abort(), []);
-
-  useEffect(() => {
-    if (!answer || !requestedHere.current) return;
-    requestedHere.current = false;
-    if (document.activeElement === document.body) resultText.current?.focus({ preventScroll: true });
-  }, [answer]);
-
-  async function explain() {
-    if (request.current || answer) return;
-    const controller = new AbortController();
-    requestedHere.current = true;
-    request.current = controller;
-    setPending(true);
-    try {
-      const response = await fetch(withBasePath("/api/recommend-explanation"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          people: chosen.participants.length,
-          selected: metric(chosen),
-          comparison: reference ? metric(reference) : null,
-        }),
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error("추천 설명 조회 실패");
-      const data: ExplanationResult = await response.json();
-      if (!controller.signal.aborted) onAnswer(data);
-    } catch {
-      if (!controller.signal.aborted) onAnswer({ source: "calculated", focus: fallback });
-    } finally {
-      if (!controller.signal.aborted) {
-        request.current = null;
-        setPending(false);
-      }
-    }
-  }
-
   return (
     <section className={styles.reason} aria-label="추천 이유">
-      <div role="status" aria-atomic="true">
-        {answer && <>
-          <strong>{answer.source === "ai" ? "AI 추천 설명" : "비교 근거"}</strong>
-          <p ref={resultText} tabIndex={-1} className={styles.insightNote}>{explanation(answer.focus, chosen, reference)}</p>
-        </>}
-      </div>
-      {!answer && (
-        <button className={local.detailButton} type="button" onClick={explain} disabled={pending}>
-          {pending ? "설명을 정리하고 있어요" : "AI 설명 보기"}
-        </button>
-      )}
+      <strong>추천 이유</strong>
+      <p className={styles.insightNote}>{explanation(focus ?? fallback, chosen, reference)}</p>
     </section>
   );
 }

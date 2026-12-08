@@ -24,6 +24,7 @@ export type RecommendedParticipant = {
 export type RecommendedCandidate = {
   id: string;
   name: string;
+  location: Coordinates;
   maxRoundTripSeconds: number;
   totalRoundTripSeconds: number;
   participants: RecommendedParticipant[];

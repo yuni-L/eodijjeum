@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, MouseEvent, ReactNode, Ref } from "react";
 import { PreviewFrame } from "@/components/preview/PreviewFrame";
 import {
@@ -19,6 +19,7 @@ import { travelModeLabel } from "@/shared/journey";
 import base from "@/components/preview/HostPreview.module.css";
 import styles from "./MeetingFlow.module.css";
 import { MeetingRecommendations, type RecommendationState } from "./MeetingRecommendations";
+import { useRecommendationExplanation } from "./RecommendationExplanation";
 import { ParticipantEditor } from "./ParticipantEditor";
 import { exampleParticipants } from "./example-participants";
 import { withBasePath } from "@/shared/base-path";
@@ -213,11 +214,14 @@ export function MeetingFlow() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [recommendation, setRecommendation] = useState<RecommendationState>({ kind: "idle" });
+  const baselineExplanation = useRecommendationExplanation(recommendation.kind === "ready" ? recommendation.result : null);
   const operation = useRef(false);
   const recommendationRequest = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const roster: readonly SharedParticipant[] = session?.roster.participants
-    ?? participants.map((person) => ({ ...person, kind: "direct" }));
+  const roster = useMemo<readonly SharedParticipant[]>(
+    () => session?.roster.participants ?? participants.map((person) => ({ ...person, kind: "direct" })),
+    [session, participants],
+  );
   const currentMeeting = session?.roster.meeting ?? meeting;
   const hasMeeting = Boolean(currentMeeting);
 
@@ -452,6 +456,7 @@ export function MeetingFlow() {
         meeting={currentMeeting ?? emptyMeeting}
         participants={roster}
         state={recommendation}
+        baselineExplanation={baselineExplanation}
         onBack={showPeople}
         onRetry={showRecommendation}
         onEditParticipant={(id) => {

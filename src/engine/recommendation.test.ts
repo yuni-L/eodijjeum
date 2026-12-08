@@ -22,7 +22,7 @@ function ok(...durations: number[]): JourneyLeg {
 }
 
 function candidate(id: string, maxRoundTripSeconds: number, totalRoundTripSeconds: number): RecommendedCandidate {
-  return { id, name: `${id}역`, maxRoundTripSeconds, totalRoundTripSeconds, participants: [] };
+  return { id, name: `${id}역`, location: { lat: 37.5, lng: 127 }, maxRoundTripSeconds, totalRoundTripSeconds, participants: [] };
 }
 
 describe("distanceMeters", () => {
