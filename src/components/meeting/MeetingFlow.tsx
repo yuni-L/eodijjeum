@@ -19,6 +19,7 @@ import { travelModeLabel } from "@/shared/journey";
 import base from "@/components/preview/HostPreview.module.css";
 import styles from "./MeetingFlow.module.css";
 import { MeetingRecommendations, type RecommendationState } from "./MeetingRecommendations";
+import { useRecommendationExplanation } from "./RecommendationExplanation";
 import { ParticipantEditor } from "./ParticipantEditor";
 import { exampleParticipants } from "./example-participants";
 import { withBasePath } from "@/shared/base-path";
@@ -213,6 +214,7 @@ export function MeetingFlow() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [recommendation, setRecommendation] = useState<RecommendationState>({ kind: "idle" });
+  const baselineExplanation = useRecommendationExplanation(recommendation.kind === "ready" ? recommendation.result : null);
   const operation = useRef(false);
   const recommendationRequest = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -454,6 +456,7 @@ export function MeetingFlow() {
         meeting={currentMeeting ?? emptyMeeting}
         participants={roster}
         state={recommendation}
+        baselineExplanation={baselineExplanation}
         onBack={showPeople}
         onRetry={showRecommendation}
         onEditParticipant={(id) => {
