@@ -1,0 +1,46 @@
+input.calendar {
+  min-height: var(--tap-min);
+  width: 100%;
+  max-width: 100%;
+}
+
+.calendarField,
+input.calendar {
+  cursor: pointer;
+}
+
+.roster,
+.roster strong,
+.roster span {
+  overflow-wrap: anywhere;
+}
+
+.roster button,
+.add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-min);
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.roster button {
+  min-width: var(--tap-min);
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+.add {
+  gap: 5px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.add:disabled {
+  color: var(--color-ink-muted);
+  cursor: default;
+}
